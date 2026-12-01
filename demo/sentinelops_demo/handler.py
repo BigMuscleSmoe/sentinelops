@@ -38,27 +38,27 @@ def serve(event: dict[str, Any], documents: Callable[[], Documents]) -> dict[str
         route, incident_id = _route(event.get("rawPath"))
         method = event.get("requestContext", {}).get("http", {}).get("method")
         if route == "unknown":
-            answer = _respond(404, ErrorBody(error="not_found"), IDLE_S)
+            answer = respond(404, ErrorBody(error="not_found"), IDLE_S)
         elif method not in METHODS:
-            answer = _respond(405, ErrorBody(error="method"), IDLE_S)
+            answer = respond(405, ErrorBody(error="method"), IDLE_S)
         elif route == "live":
             live, is_live = documents().live()
-            answer = _respond(200, live, LIVE_S if is_live else IDLE_S)
+            answer = respond(200, live, LIVE_S if is_live else IDLE_S)
         elif route == "incidents":
-            answer = _respond(200, documents().incidents(), IDLE_S)
+            answer = respond(200, documents().incidents(), IDLE_S)
         elif incident_id is None or not INCIDENT_ID.fullmatch(incident_id):
-            answer = _respond(404, ErrorBody(error="not_found"), IDLE_S)
+            answer = respond(404, ErrorBody(error="not_found"), IDLE_S)
         else:
             found = documents().incident(incident_id)
             if found is None:
-                answer = _respond(404, ErrorBody(error="not_found"), IDLE_S)
+                answer = respond(404, ErrorBody(error="not_found"), IDLE_S)
             else:
                 detail, settled = found
-                answer = _respond(200, detail, SETTLED_S if settled else OPEN_S)
+                answer = respond(200, detail, SETTLED_S if settled else OPEN_S)
     # The edge of the function: anything is caught, and its type is all that's logged.
     except Exception as e:  # noqa: BLE001
         error = type(e).__name__
-        answer = _respond(503, ErrorBody(error="unavailable"), None)
+        answer = respond(503, ErrorBody(error="unavailable"), None)
     line: dict[str, Any] = {
         "event": "read",
         "route": route,
@@ -82,7 +82,7 @@ def _route(path: Any) -> tuple[str, str | None]:
     return "unknown", None
 
 
-def _respond(code: int, body: BaseModel, max_age: int | None) -> dict[str, Any]:
+def respond(code: int, body: BaseModel, max_age: int | None) -> dict[str, Any]:
     return {
         "statusCode": code,
         "headers": {
