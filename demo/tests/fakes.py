@@ -1,9 +1,11 @@
-"""In-memory DynamoDB and CloudWatch for the read function's tests: every call checked against botocore's model of the API."""
+"""In-memory DynamoDB and CloudWatch for the demo functions' tests: every call checked against botocore's model of the API."""
 
 import copy
 import json
+import random
 import re
-from collections.abc import Iterable
+import sys
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -16,7 +18,15 @@ from sentinelops_demo.store import Tables
 
 FIXTURE = Path(__file__).parent / "fixtures" / "items.json"
 TABLES = Tables(incidents="sentinelops-incidents", trace="sentinelops-trace", flags="sentinelops-checkout-flags", demo="sentinelops-demo")
-KEYS = {TABLES.incidents: ("pk", "sk"), TABLES.trace: ("pk", "sk"), TABLES.demo: ("pk", "sk"), TABLES.flags: ("flag",)}
+HISTORY = "sentinelops-deploy-history"  # the controller's other table (infra/checkout_data.tf)
+KEYS = {
+    TABLES.incidents: ("pk", "sk"),
+    TABLES.trace: ("pk", "sk"),
+    TABLES.demo: ("pk", "sk"),
+    TABLES.flags: ("flag",),
+    HISTORY: ("service", "ts"),
+}
+CHECKOUT_API = Path(__file__).resolve().parents[2] / "services" / "checkout-api"
 _SESSION = botocore.session.get_session()
 
 
@@ -95,6 +105,199 @@ class FakeDynamoDB:
                     found.append(_project(item, request))
         return {"Responses": {table: found}, "UnprocessedKeys": {}}
 
+    # --- writes: the break function's ------------------------------------------------------
+
+    def put_item(self, **params: Any) -> dict[str, Any]:
+        table = params["TableName"]
+        self._check("PutItem", params, table)
+        item = params["Item"]
+        _all_used(params)
+        if "ConditionExpression" in params and not _holds(params, self._find(table, item)):
+            raise ClientError({"Error": {"Code": "ConditionalCheckFailedException", "Message": "x"}}, "PutItem")
+        self.put(table, copy.deepcopy(item))
+        return {}
+
+    def transact_write_items(self, **params: Any) -> dict[str, Any]:
+        """All or nothing, as DynamoDB: each action's condition read before any write; one reason per action."""
+        self._check("TransactWriteItems", params, "*")
+        if self.before_transaction is not None:
+            hook, self.before_transaction = self.before_transaction, None
+            hook()  # another request's write, landing between this one's reads and its claim
+        actions = params["TransactItems"]
+        assert len(actions) <= 100
+        reasons, writes = [], []
+        for action in actions:
+            [(kind, body)] = action.items()
+            table = body["TableName"]
+            key = body["Item"] if kind == "Put" else body["Key"]
+            current = self._find(table, key)
+            _all_used(body)
+            ok = "ConditionExpression" not in body or _holds(body, current)
+            reasons.append({"Code": "None"} if ok else {"Code": "ConditionalCheckFailed", "Message": "x"})
+            writes.append((kind, table, body, current))
+        if any(r["Code"] != "None" for r in reasons):
+            raise ClientError(
+                {"Error": {"Code": "TransactionCanceledException", "Message": "x"}, "CancellationReasons": reasons},
+                "TransactWriteItems",
+            )
+        for kind, table, body, current in writes:
+            if kind == "Put":
+                self.put(table, copy.deepcopy(body["Item"]))
+            elif kind == "Update":
+                self.put(table, _update(body, current))
+            elif kind == "Delete":
+                key = body["Key"]
+                self.items[table] = [i for i in self.items[table] if any(i.get(k) != key.get(k) for k in KEYS[table])]
+        return {}
+
+    before_transaction: Any = None  # a callable run once, just before the next transaction
+
+    def _find(self, table: str, key: dict[str, Any]) -> dict[str, Any] | None:
+        names = KEYS[table]
+        return next((i for i in self.items[table] if all(i.get(k) == key.get(k) for k in names)), None)
+
+    def get(self, table: str, **key: str) -> dict[str, Any] | None:
+        return self._find(table, {k: {"S": v} for k, v in key.items()})
+
+
+# --- the condition and update expressions the break function writes -------------------------
+#
+# A small evaluator for exactly that grammar, so the claims' conditions are tested
+# for what DynamoDB does with them, not assumed:
+#   condition := and (OR and)* ; and := atom (AND atom)*
+#   atom      := ( condition ) | attribute_not_exists(#a) | operand op operand
+#   update    := SET #a = value (, #a = value)* ; value := operand ((+|-) operand)?
+#   operand   := #a | :v | if_not_exists(#a, :v)
+# A comparison with a missing attribute, or of an N with an S, is false, as in DynamoDB.
+
+_TOKEN = re.compile(r"\s*(#\w+|:\w+|attribute_not_exists|if_not_exists|AND|OR|SET|<=|>=|<>|[=<>(),+-])")
+
+
+def _tokens(expression: str) -> list[str]:
+    found, at = [], 0
+    while at < len(expression.rstrip()):
+        match = _TOKEN.match(expression, at)
+        assert match, f"the fake doesn't read {expression[at:]!r}"
+        found.append(match[1])
+        at = match.end()
+    return found
+
+
+class _Expr:
+    def __init__(self, params: dict[str, Any], item: dict[str, Any] | None, expression: str) -> None:
+        self.names = params.get("ExpressionAttributeNames", {})
+        self.values = params.get("ExpressionAttributeValues", {})
+        self.item = item or {}
+        self.tokens = _tokens(expression)
+        self.at = 0
+
+    def peek(self) -> str | None:
+        return self.tokens[self.at] if self.at < len(self.tokens) else None
+
+    def take(self, expected: str | None = None) -> str:
+        token = self.tokens[self.at]
+        assert expected is None or token == expected, (token, expected)
+        self.at += 1
+        return token
+
+    def condition(self) -> bool:
+        result = self.conjunction()
+        while self.peek() == "OR":
+            self.take()
+            result = self.conjunction() or result
+        return result
+
+    def conjunction(self) -> bool:
+        result = self.atom()
+        while self.peek() == "AND":
+            self.take()
+            result = self.atom() and result
+        return result
+
+    def atom(self) -> bool:
+        if self.peek() == "(":
+            self.take("(")
+            result = self.condition()
+            self.take(")")
+            return result
+        if self.peek() == "attribute_not_exists":
+            self.take()
+            self.take("(")
+            name = self.names[self.take()]
+            self.take(")")
+            return name not in self.item
+        left = self.operand()
+        op = self.take()
+        right = self.operand()
+        return _compare(left, op, right)
+
+    def operand(self) -> dict[str, Any] | None:
+        token = self.take()
+        if token == "if_not_exists":
+            self.take("(")
+            name = self.names[self.take()]
+            self.take(",")
+            default = self.values[self.take()]
+            self.take(")")
+            return self.item.get(name, default)
+        if token.startswith("#"):
+            return self.item.get(self.names[token])
+        return self.values[token]
+
+    def value(self) -> dict[str, Any]:
+        left = self.operand()
+        if self.peek() in ("+", "-"):
+            sign = 1 if self.take() == "+" else -1
+            right = self.operand()
+            assert left is not None and right is not None and "N" in left and "N" in right
+            total = float(left["N"]) + sign * float(right["N"])
+            return {"N": str(int(total)) if total.is_integer() else str(total)}
+        assert left is not None
+        return left
+
+
+def _compare(left: dict[str, Any] | None, op: str, right: dict[str, Any] | None) -> bool:
+    if left is None or right is None or left.keys() != right.keys():
+        return False
+    [kind] = left
+    a, b = (float(left["N"]), float(right["N"])) if kind == "N" else (left[kind], right[kind])
+    return {"=": a == b, "<>": a != b, "<": a < b, "<=": a <= b, ">": a > b, ">=": a >= b}[op]
+
+
+def _all_used(params: dict[str, Any]) -> None:
+    """As DynamoDB refuses them (ValidationException): an empty map, or a name or value no expression uses."""
+    used = set()
+    for field in ("ConditionExpression", "UpdateExpression", "ProjectionExpression"):
+        if field in params:
+            used |= set(re.findall(r"[#:]\w+", params[field]))
+    for field in ("ExpressionAttributeNames", "ExpressionAttributeValues"):
+        if field in params:
+            assert params[field], f"{field} is empty"
+            unused = set(params[field]) - used
+            assert not unused, f"{field} has unused {sorted(unused)}"
+
+
+def _holds(params: dict[str, Any], item: dict[str, Any] | None) -> bool:
+    expr = _Expr(params, item, params["ConditionExpression"])
+    result = expr.condition()
+    assert expr.peek() is None, "the condition wasn't read to its end"
+    return result
+
+
+def _update(params: dict[str, Any], item: dict[str, Any] | None) -> dict[str, Any]:
+    updated = copy.deepcopy(item) if item is not None else copy.deepcopy(params["Key"])
+    expr = _Expr(params, item, params["UpdateExpression"])
+    expr.take("SET")
+    while True:
+        name = expr.names[expr.take()]
+        expr.take("=")
+        updated[name] = expr.value()
+        if expr.peek() != ",":
+            break
+        expr.take(",")
+    assert expr.peek() is None, "the update wasn't read to its end"
+    return updated
+
 
 def _project(item: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
     expression = params.get("ProjectionExpression")
@@ -134,3 +337,13 @@ class FakeCloudWatch:
                 }
             )
         return {"MetricDataResults": results}
+
+
+def real_controller(db: FakeDynamoDB, clock: Callable[[], datetime], start_burst: Callable[[], None] = lambda: None) -> Any:
+    """The fault controller itself (controller/actions.py) over the fake tables: the break function's other side."""
+    sys.path.insert(0, str(CHECKOUT_API))
+    try:
+        from controller.actions import FaultController
+    finally:
+        sys.path.remove(str(CHECKOUT_API))
+    return FaultController(db, TABLES.flags, HISTORY, lambda: clock().timestamp(), random.Random(7), start_burst)
