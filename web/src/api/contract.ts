@@ -176,7 +176,7 @@ export interface Answer {
 export interface Evidence {
   id: string;
   kind: "value" | "range" | "all" | "count" | "first" | "last" | "none" | "gap";
-  source: string; // m1, l2, d1, r1, c1, ...
+  source: string; // m1, l2, d1, r1, c1, ...; "(gap)" for a gap, which cites no one source
   column: string | null;
   at: string | null;
   start: string | null;

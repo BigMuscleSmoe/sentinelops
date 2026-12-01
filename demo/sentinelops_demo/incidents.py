@@ -51,6 +51,7 @@ FLOW_KINDS = frozenset(
     {"handed_off", "pr_opened", "pr_same_fix", "pr_checks", "pr_ready", "pr_rejected", "flow_failed"}
 )
 LIST_CHARS = 200  # an item of a list the model wrote (inferences' rests_on)
+GAP_SOURCE = "(gap)"  # a gap spans two sources' times, so it cites no one source (the user's call, 2026-11-30)
 
 
 def parse_time(text: str) -> datetime:
@@ -155,7 +156,7 @@ def answer(h: Hypothesis, clean: Cleaner) -> Answer:
         Evidence(
             id=f"e{n}",
             kind=e.kind.value,
-            source=clean.maybe(e.source, "evidence") or "",  # a gap cites no one source
+            source=GAP_SOURCE if e.source is None else clean(e.source, "evidence"),
             column=clean.maybe(e.column, "evidence"),
             at=e.at,
             start=e.start,

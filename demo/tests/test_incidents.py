@@ -167,6 +167,14 @@ def test_once_recorded_the_flows_result_gives_the_state(recorded_map: dict[str, 
     assert (view.state, view.number, view.conclusion, view.finished_at) == (state, number, conclusion, "2026-11-26T18:38:31.000Z")
 
 
+def test_a_gap_shows_its_source_as_gap_and_every_other_item_its_own() -> None:
+    gap = {"kind": "gap", "start": "18:35:40", "end": "18:36:20", "seconds": 40.0, "note": "No log line between the deploy and the first 500."}
+    shown = inc.answer(hypothesis(evidence=[*ANSWER["evidence"], gap]), CLEAN)
+
+    assert [e.source for e in shown.evidence][-2:] == [ANSWER["evidence"][-1]["source"], "(gap)"]
+    assert shown.evidence[-1].id == f"e{len(ANSWER['evidence']) + 1}"
+
+
 def test_the_pr_card_shows_a_patch_only_once_a_pr_exists() -> None:
     h = hypothesis()
     item = {k: v for k, v in ITEM.items() if k != "remediation"}
