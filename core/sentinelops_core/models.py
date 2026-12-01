@@ -82,6 +82,17 @@ class FaultLocation(StrEnum):
     UNDETERMINED = "undetermined"
 
 
+class PrBlocker(StrEnum):
+    """Why an answer may not open a PR: Hypothesis.pr_blockers(), in its order (the page's Blocker)."""
+
+    HALTED = "halted"
+    FAULT_ELSEWHERE = "fault_elsewhere"
+    LOW_CONFIDENCE = "low_confidence"
+    NO_PATCH = "no_patch"
+    PATCH_UNCHECKED = "patch_unchecked"
+    WRONG_RELEASE = "wrong_release"
+
+
 class EvidenceKind(StrEnum):
     VALUE = "value"
     RANGE = "range"
@@ -364,24 +375,40 @@ class Hypothesis(BaseModel):
 
     @property
     def can_open_pr(self) -> bool:
-        # A halted run didn't finish investigating; its confidence means nothing.
-        # A fault outside this service has no fix in this repo (Phase 3, decision 4).
-        # A PR needs a patch the run's check kept (Phase 4): none means the fix
-        # isn't in this service's code, or the patch failed the check and was
-        # dropped. Only the check sets version, file_sha256, and diff, so an
-        # answer that never went through it opens nothing. The patch must be
-        # against the release that was running: one made on the release a deploy
-        # replaced fixes code that wasn't serving (sweep 20261124T072730Z's
-        # deploy-1112-2000 restored a guard 1.42.0 already had, twice over).
+        """Whether this answer may open a PR: when nothing blocks it. The one gate (CLAUDE.md)."""
+        return not self.pr_blockers()
+
+    def pr_blockers(self) -> list[PrBlocker]:
+        """Every condition that keeps this answer from opening a PR, in this order; empty means it may.
+
+        A halted run didn't finish investigating; its confidence means nothing.
+        A fault outside this service has no fix in this repo (Phase 3, decision 4).
+        A PR needs a patch the run's check kept (Phase 4): none means the fix
+        isn't in this service's code, or the patch failed the check and was
+        dropped. Only the check sets version, file_sha256, and diff, so an
+        answer that never went through it opens nothing. The patch must be
+        against the release that was running: one made on the release a deploy
+        replaced fixes code that wasn't serving (sweep 20261124T072730Z's
+        deploy-1112-2000 restored a guard 1.42.0 already had, twice over).
+        The patch's conditions are each asked only of a patch the one before
+        passed, so the page's "why no PR" (Phase 5, decision 19) names the
+        first thing wrong with it, not every consequence.
+        """
+        blockers: list[PrBlocker] = []
+        if self.halted_by is not None:
+            blockers.append(PrBlocker.HALTED)
+        if self.fault_location is not FaultLocation.THIS_SERVICE:
+            blockers.append(PrBlocker.FAULT_ELSEWHERE)
+        if self.confidence < PR_CONFIDENCE_THRESHOLD:
+            blockers.append(PrBlocker.LOW_CONFIDENCE)
         patch = self.remediation
-        return (
-            self.halted_by is None
-            and self.fault_location is FaultLocation.THIS_SERVICE
-            and self.confidence >= PR_CONFIDENCE_THRESHOLD
-            and patch is not None
-            and None not in (patch.version, patch.file_sha256, patch.diff)
-            and patch.version == self.running_version
-        )
+        if patch is None:
+            blockers.append(PrBlocker.NO_PATCH)
+        elif None in (patch.version, patch.file_sha256, patch.diff):
+            blockers.append(PrBlocker.PATCH_UNCHECKED)
+        elif patch.version != self.running_version:
+            blockers.append(PrBlocker.WRONG_RELEASE)
+        return blockers
 
 
 # Haiku 5.5's leak under strict tool use (sweep 20261114T183031Z, 6 of 9 first

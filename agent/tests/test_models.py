@@ -227,6 +227,74 @@ def test_only_a_fault_in_this_service_can_open_a_pr(location: str, expected: boo
     assert h.can_open_pr is expected
 
 
+# --- why no PR: pr_blockers ---------------------------------------------------------
+
+
+def _gate_before_pr_blockers(h: Hypothesis) -> bool:
+    """can_open_pr as written until 2026-11-30, kept here to prove pr_blockers changed no decision."""
+    patch = h.remediation
+    return (
+        h.halted_by is None
+        and h.fault_location is FaultLocation.THIS_SERVICE
+        and h.confidence >= 0.7
+        and patch is not None
+        and None not in (patch.version, patch.file_sha256, patch.diff)
+        and patch.version == h.running_version
+    )
+
+
+PATCHES = {
+    "none": None,
+    "unchecked": PATCH,
+    **{f"no {field}": {**CHECKED_PATCH, field: None} for field in ("version", "file_sha256", "diff")},
+    "on 1.42.0": {**CHECKED_PATCH, "version": "1.42.0"},
+    "checked": CHECKED_PATCH,
+}
+
+
+@pytest.mark.parametrize("halted_by", [None, StopReason.STEP_LIMIT])
+@pytest.mark.parametrize("location", ["this_service", "upstream", "undetermined"])
+@pytest.mark.parametrize("confidence", [0.0, 0.69, 0.7, 0.95])
+@pytest.mark.parametrize("patch", list(PATCHES))
+@pytest.mark.parametrize("running_version", ["1.43.0", "1.42.0", None])
+def test_can_open_pr_is_no_blockers_and_decides_as_before(
+    halted_by: StopReason | None, location: str, confidence: float, patch: str, running_version: str | None
+) -> None:
+    h = Hypothesis.model_validate(
+        {
+            **IN_SERVICE,
+            "halted_by": halted_by,
+            "fault_location": location,
+            "confidence": confidence,
+            "remediation": PATCHES[patch],
+            "running_version": running_version,
+        }
+    )
+    assert h.can_open_pr is (h.pr_blockers() == []) is _gate_before_pr_blockers(h)
+
+
+@pytest.mark.parametrize(
+    ("changes", "blockers"),
+    [
+        ({"confidence": 0.95}, []),
+        # A halted run: confidence 0.0 and nothing found, so each of those fails too.
+        ({"halted_by": StopReason.COST_LIMIT, "confidence": 0.0, "fault_location": "undetermined", "remediation": None},
+         ["halted", "fault_elsewhere", "low_confidence", "no_patch"]),
+        # The pool fault: in this service, but nothing in the code to fix.
+        ({"confidence": 0.9, "remediation": None}, ["no_patch"]),
+        # A slow downstream: outside this service.
+        ({"confidence": 0.85, "fault_location": "upstream", "remediation": None}, ["fault_elsewhere", "no_patch"]),
+        ({"confidence": 0.5}, ["low_confidence"]),
+        # The patch's conditions stop at its first failure: an unchecked patch has no version to compare.
+        ({"confidence": 0.95, "remediation": PATCH}, ["patch_unchecked"]),
+        ({"confidence": 0.95, "remediation": {**CHECKED_PATCH, "version": "1.42.0"}}, ["wrong_release"]),
+        ({"confidence": 0.95, "running_version": None}, ["wrong_release"]),
+    ],
+)
+def test_pr_blockers_name_each_failed_condition_in_order(changes: dict, blockers: list[str]) -> None:
+    assert Hypothesis.model_validate({**IN_SERVICE, **changes}).pr_blockers() == blockers
+
+
 def test_the_fault_location_is_required() -> None:
     with pytest.raises(ValidationError, match="fault_location"):
         Hypothesis.model_validate({k: v for k, v in VALID.items() if k != "fault_location"})
