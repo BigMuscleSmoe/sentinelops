@@ -87,6 +87,10 @@ def run(fake: FakeAnthropic, trace: Trace | None = None) -> Any:
             price=HAIKU,
             max_output_tokens=Settings().max_output_tokens,
             observers=() if trace is None else (trace.hooks,),
+            # A fixed clock: the budget line's seconds are in what the model is sent, and
+            # Windows' monotonic clock ticks every ~15.6 ms, so a run inside one tick read
+            # 300 s and a slower one 299 s.
+            clock=lambda: 0.0,
         )
     )
     if trace is not None:
