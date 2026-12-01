@@ -4,13 +4,15 @@
     uv run python backfill_trace.py --incident checkout-api-20261126T183624Z --go    # writes it
 
 The live trace (run_trace.py) came after the 2026-11-26 run, so its steps are
-rebuilt from three sources: the incident's stored record (every message and
+rebuilt from four sources: the incident's stored record (every message and
 tool result, as the trigger stored the Runtime's answer), the Runtime's log
-lines (when each model call ended and each tool started), and the flow's
-durable history (when each step ran). The logs and the history are kept 7
-days. run_trace.Steps builds the events, as it does a live run's, so they're
-capped and scanned the same way. They're written with no expiry, so the
-recorded run stays on the page.
+lines (when each model call ended and each tool started), the flow's durable
+history (which steps ran), and the flow's log lines (when each ran, on the
+clock its live events use: flow_times). The history's own step times are its
+checkpoints', up to 2 s off the step's code (seen 2026-11-30), so they date
+nothing. The logs and the history are kept 7 days. run_trace.Steps builds the
+events, as it does a live run's, so they're capped and scanned the same way.
+They're written with no expiry, so the recorded run stays on the page.
 
 No source says when a round's last tool returned. Its time is estimated as its
 start plus that tool's duration earlier in the run, or 1 s if the tool hadn't
@@ -52,6 +54,7 @@ INCIDENTS_TABLE = "sentinelops-incidents"
 TRACE_TABLE = "sentinelops-trace"
 FLOW_FUNCTION = "sentinelops-remediation"
 RUNTIME_LOGS = "/aws/bedrock-agentcore/runtimes/sentinelops_agent"
+FLOW_LOGS = f"/aws/lambda/{FLOW_FUNCTION}"
 CHECK = "test (services/checkout-api)"  # the check the flow waits on (remediation body.CHECK)
 FIRST_RUN_S = 1.0
 JUST_BEFORE = timedelta(milliseconds=1)
@@ -67,7 +70,8 @@ class Sources:
     model_ends: list[datetime]  # each "model_call" line: when that call's answer arrived
     tool_starts: list[datetime]  # each "tool_call" line: when that tool started
     finished_at: datetime  # the "invocation" line: the answer sent back
-    flow_steps: Mapping[str, tuple[datetime, datetime]]  # each step's start and end
+    flow_steps: tuple[str, ...]  # each step the durable history shows ran, in order
+    flow_times: Mapping[str, datetime]  # each step's time on the flow's own clock (flow_times)
     remediation: Mapping[str, Any]  # the flow's map on the incident
     estimates: list[str] = field(default_factory=list)
 
@@ -119,24 +123,60 @@ def agent_events(sources: Sources, steps: Steps) -> list[Stamped]:
 
 
 def flow_events(sources: Sources) -> list[tuple[str, datetime, fmt.EventModel]]:
-    """The flow's steps, as its _trace calls would have written them: (step, time, event)."""
+    """The flow's steps, as its _trace calls would have written them: (step, time, event).
+
+    The history says which steps ran; each one's time is its log line's (flow_times).
+    """
     rem, ran = sources.remediation, sources.flow_steps
     if rem.get("status") not in CONCLUDED or rem.get("pr") not in ("opened", "commented"):
         raise SystemExit("only a flow that opened or found a PR and concluded is backfilled")
+
+    def when(step: str) -> datetime:
+        if step not in ran:
+            raise SystemExit(f"the flow's history has no {step} step")
+        if step not in sources.flow_times:
+            raise SystemExit(f"the flow's {step} step ran but logged no line here: logs expired, or short (FilterLogEvents)?")
+        return sources.flow_times[step]
+
     number = int(rem["pr_number"])
     opened: fmt.EventModel = (
         fmt.PrOpened(number=number)
         if rem["pr"] == "opened"
         else fmt.PrSameFix(number=number, commented=bool(rem.get("commented", True)))  # before the cap, it commented
     )
-    out: list[tuple[str, datetime, fmt.EventModel]] = [("load", ran["load"][0], fmt.HandedOff()), ("open", ran["open"][1], opened)]
+    out: list[tuple[str, datetime, fmt.EventModel]] = [("load", when("load"), fmt.HandedOff()), ("open", when("open"), opened)]
     polls = sorted(int(name.removeprefix("checks-")) for name in ran if re.fullmatch(r"checks-[1-9][0-9]?", name))
     for n in polls:
         state = rem.get("checks", "pending") if n == polls[-1] else "pending"
-        out.append((f"checks-{n}", ran[f"checks-{n}"][1], fmt.PrChecks(check=CHECK, state=state, poll=n)))
+        out.append((f"checks-{n}", when(f"checks-{n}"), fmt.PrChecks(check=CHECK, state=state, poll=n)))
     if rem["status"] == "ready":
-        out.append(("conclude", ran["conclude"][1], fmt.PrReady(number=number)))
+        out.append(("conclude", when("conclude"), fmt.PrReady(number=number)))
     return out
+
+
+def flow_times(lines: Iterable[tuple[datetime, Mapping[str, Any]]], incident_id: str) -> dict[str, datetime]:
+    """Each of the incident's flow steps, timed as the live flow's _trace calls are (flow.py), on its own clock.
+
+    load writes handed_off as it begins, before its log line: so the start of
+    the invocation that logged it, the last platform.start line before that
+    line. (Were another execution's invocation to start in between, that later
+    start would count, still before the line.) Every other step logs its line,
+    then writes: so the line's time. A step run again writes its item again,
+    so its last line counts.
+    """
+    starts: list[datetime] = []
+    times: dict[str, datetime] = {}
+    for at, line in sorted(lines, key=lambda pair: pair[0]):
+        if line.get("type") == "platform.start":
+            starts.append(at)
+        elif line.get("event") == "remediation" and line.get("incident") == incident_id and isinstance(line.get("step"), str):
+            if line["step"] != "load":
+                times[line["step"]] = at
+            elif starts:
+                times["load"] = starts[-1]
+            else:
+                raise SystemExit("the flow's load line has no invocation start before it: logs short?")
+    return times
 
 
 # --- reading AWS -----------------------------------------------------------------------
@@ -165,18 +205,23 @@ def read(session: Any, incident_id: str) -> Sources:
 
     executions = lam.list_durable_executions_by_function(FunctionName=FLOW_FUNCTION, DurableExecutionName=incident_id)
     [execution] = executions["DurableExecutions"]
-    flow_steps: dict[str, list[datetime]] = {}
+    flow_steps: list[str] = []
     for event in _history(lam, execution["DurableExecutionArn"]):
-        if event["EventType"] in ("StepStarted", "StepSucceeded"):
-            flow_steps.setdefault(event["Name"], []).append(event["EventTimestamp"].astimezone(UTC))
+        if event["EventType"] in ("StepStarted", "StepSucceeded") and event["Name"] not in flow_steps:
+            flow_steps.append(event["Name"])
+    remediation = {k: _plain(v) for k, v in item["remediation"]["M"].items()}
+    # The flow starts after the answer is stored, and its last step records the map's finished_at.
+    done = _time(str(remediation["finished_at"])) if remediation.get("finished_at") else datetime.now(UTC)
+    flow_lines = _log_lines(logs, FLOW_LOGS, stored - timedelta(seconds=5), done + timedelta(seconds=5))
     return Sources(
         record=record,
         invoked_at=invoked,
         model_ends=model_ends,
         tool_starts=tool_starts,
         finished_at=invocations[0],
-        flow_steps={name: (times[0], times[-1]) for name, times in flow_steps.items()},
-        remediation={k: _plain(v) for k, v in item["remediation"]["M"].items()},
+        flow_steps=tuple(flow_steps),
+        flow_times=flow_times(flow_lines, incident_id),
+        remediation=remediation,
     )
 
 

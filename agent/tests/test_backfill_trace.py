@@ -1,4 +1,4 @@
-"""backfill_trace: the recorded run's trace rebuilt from its record, log times, and flow history.
+"""backfill_trace: the recorded run's trace rebuilt from its record, log times, flow history, and flow log times.
 
 The record here is synthetic, shaped as the trigger stores the Runtime's
 answer (agent/investigation.py record()); no AWS call is made.
@@ -53,13 +53,13 @@ RECORD = {
     ],
 }
 REMEDIATION = {"status": "ready", "pr": "opened", "pr_number": 2.0, "pushed": True, "checks": "success"}
-FLOW = {
-    "load": (at(58), at(58.04)),
-    "open": (at(58.2), at(63.6)),
-    "checks-1": (at(123.4), at(124.0)),
-    "checks-2": (at(184.0), at(184.5)),
-    "conclude": (at(184.6), at(186.0)),
-    "record": (at(186.1), at(186.1)),
+FLOW = ("load", "open", "checks-1", "checks-2", "conclude", "record")  # the durable history's steps
+FLOW_TIMES = {  # on the flow's own clock (flow_times): load at its invocation's start, the rest at their lines
+    "load": at(57.6),
+    "open": at(63.55),
+    "checks-1": at(123.9),
+    "checks-2": at(184.4),
+    "conclude": at(185.9),
 }
 
 
@@ -71,6 +71,7 @@ def sources(**changes: Any) -> backfill.Sources:
         "tool_starts": [at(13.001), at(17.5), at(20.001)],
         "finished_at": at(54.01),
         "flow_steps": FLOW,
+        "flow_times": FLOW_TIMES,
         "remediation": REMEDIATION,
     }
     return backfill.Sources(**{**fields, **changes})
@@ -145,21 +146,76 @@ def test_log_lines_that_dont_match_the_record_are_refused(changes: dict[str, Any
         backfill.agent_events(sources(**changes), steps())
 
 
-def test_the_flow_is_handed_off_opened_polled_and_ready() -> None:
+def test_the_flow_is_handed_off_opened_polled_and_ready_each_at_its_log_time() -> None:
     assert backfill.flow_events(sources()) == [
-        ("load", at(58), fmt.HandedOff()),
-        ("open", at(63.6), fmt.PrOpened(number=2)),
-        ("checks-1", at(124.0), fmt.PrChecks(check=backfill.CHECK, state="pending", poll=1)),
-        ("checks-2", at(184.5), fmt.PrChecks(check=backfill.CHECK, state="success", poll=2)),
-        ("conclude", at(186.0), fmt.PrReady(number=2)),
+        ("load", at(57.6), fmt.HandedOff()),
+        ("open", at(63.55), fmt.PrOpened(number=2)),
+        ("checks-1", at(123.9), fmt.PrChecks(check=backfill.CHECK, state="pending", poll=1)),
+        ("checks-2", at(184.4), fmt.PrChecks(check=backfill.CHECK, state="success", poll=2)),
+        ("conclude", at(185.9), fmt.PrReady(number=2)),
     ]
 
 
 def test_a_same_fix_from_before_the_cap_counts_as_commented_and_a_failed_check_ends_unready() -> None:
     events = backfill.flow_events(sources(remediation={**REMEDIATION, "pr": "commented", "status": "checks_failed", "checks": "failure"}))
 
-    assert events[1] == ("open", at(63.6), fmt.PrSameFix(number=2, commented=True))
-    assert events[-1] == ("checks-2", at(184.5), fmt.PrChecks(check=backfill.CHECK, state="failure", poll=2))
+    assert events[1] == ("open", at(63.55), fmt.PrSameFix(number=2, commented=True))
+    assert events[-1] == ("checks-2", at(184.4), fmt.PrChecks(check=backfill.CHECK, state="failure", poll=2))
+
+
+@pytest.mark.parametrize(
+    ("changes", "reason"),
+    [
+        ({"flow_times": {k: v for k, v in FLOW_TIMES.items() if k != "checks-1"}}, "checks-1 step ran but logged no line"),
+        ({"flow_steps": tuple(s for s in FLOW if s != "open")}, "history has no open step"),
+    ],
+)
+def test_a_step_the_history_shows_needs_its_log_line_and_the_reverse(changes: dict[str, Any], reason: str) -> None:
+    with pytest.raises(SystemExit, match=reason):
+        backfill.flow_events(sources(**changes))
+
+
+INCIDENT = "checkout-api-20261126T183624Z"
+
+
+def line(step: str, incident: str = INCIDENT) -> dict[str, Any]:
+    return {"event": "remediation", "incident": incident, "step": step, "status": "x"}
+
+
+START = {"time": "2026-11-26T18:37:22.581Z", "type": "platform.start", "record": {"requestId": "r", "version": "1"}}
+
+
+def test_flow_times_date_load_by_its_invocations_start_and_the_rest_by_their_own_lines() -> None:
+    lines = [
+        (at(55.0), START),  # another invocation, earlier
+        (at(57.6), START),
+        (at(57.7), {"level": "INFO", "message": "Found credentials in environment variables."}),
+        (at(58.0), line("load")),
+        (at(63.5), line("open")),
+        (at(63.6), {"type": "platform.report"}),
+        (at(123.0), START),
+        (at(123.9), line("checks-1")),
+        (at(124.0), line("checks-1", "checkout-api-20261126T190000Z")),  # another incident's
+        (at(125.0), line("conclude")),
+    ]
+
+    assert backfill.flow_times(reversed(lines), INCIDENT) == {  # read in any order
+        "load": at(57.6),
+        "open": at(63.5),
+        "checks-1": at(123.9),
+        "conclude": at(125.0),
+    }
+
+
+def test_a_step_run_again_is_dated_by_its_last_line_as_its_item_is_rewritten() -> None:
+    lines = [(at(1), START), (at(2), line("load")), (at(3), line("open")), (at(40), START), (at(41), line("open"))]
+
+    assert backfill.flow_times(lines, INCIDENT)["open"] == at(41)
+
+
+def test_a_load_line_with_no_invocation_start_before_it_is_refused() -> None:
+    with pytest.raises(SystemExit, match="no invocation start"):
+        backfill.flow_times([(at(2), line("load")), (at(3), START)], INCIDENT)
 
 
 @pytest.mark.parametrize("remediation", [{"status": "no_pr"}, {"status": "rejected", "rejected_check": "base"}])
