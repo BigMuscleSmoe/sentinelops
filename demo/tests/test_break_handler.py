@@ -10,7 +10,7 @@ both handlers, each line read back field by field.
 import base64
 import json
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, get_args
 
@@ -20,13 +20,13 @@ from fakes import TABLES, FakeCloudWatch, FakeDynamoDB, recorded
 from hostile_corpus import CORPUS
 from sentinelops_demo import break_handler, handler
 from sentinelops_demo.break_handler import STATUS, serve
-from sentinelops_demo.breaks import NOTES, VIEWER_HEADER, Outcome, answer
+from sentinelops_demo.breaks import NOTES, VIEWER_HEADER, Outcome, answer, viewer_address, visitor_id
 from sentinelops_demo.contract import BreakAnswer, BreakReason, Injected
 from sentinelops_demo.documents import Documents
 from sentinelops_demo.metrics import Reader
 from sentinelops_demo.store import Store
 from sentinelops_demo.texts import Cleaner
-from test_breaks import ALICE, World
+from test_breaks import ALICE, BOB, DAY, NOW, SALT, World
 
 CONTRACT = (Path(__file__).resolve().parents[2] / "web" / "src" / "api" / "contract.ts").read_text(encoding="utf-8")
 BODY = '{"mode": "bad_deploy"}'
@@ -221,6 +221,96 @@ def test_the_function_makes_its_clients_once_and_invokes_the_controller_once_a_c
     functions.error = "Unhandled"
     with pytest.raises(break_handler.ControllerFailed):
         breaker._controller({"action": "clear"})
+
+
+# --- whose address: CloudFront-Viewer-Address only ------------------------------------------------------
+
+# Every header a client can set to claim an address. CloudFront appends the viewer's
+# own to a client's X-Forwarded-For (its docs), so the first entry is the client's choice.
+SPOOFS = ("x-forwarded-for", "forwarded", "x-real-ip", "true-client-ip", "x-client-ip", "cf-connecting-ip", "x-cluster-client-ip")
+
+
+def spoofed(address: str) -> dict[str, str]:
+    return {name: (f"for={address}" if name == "forwarded" else f"{address}, 192.0.2.1") for name in SPOOFS}
+
+
+def visitor_keys(w: World) -> set[str]:
+    return {i["sk"]["S"] for i in w.db.items[TABLES.demo] if i["pk"] == {"S": "visitor"}}
+
+
+def key_of(viewer: str) -> str:
+    address = viewer_address(viewer)
+    assert address is not None
+    return f"{DAY}#{visitor_id(SALT, address)}"
+
+
+def test_a_spoofed_forwarded_address_never_changes_who_the_visitor_is() -> None:
+    w = World()
+    alice_ip, bob_ip = ALICE.rsplit(":", 1)[0], BOB.rsplit(":", 1)[0]
+
+    # Alice, claiming to be Bob: counted as Alice.
+    first = serve(post(headers=spoofed(bob_ip)), lambda: w.breaker)
+    assert json.loads(first["body"])["reason"] == "started"
+    assert visitor_keys(w) == {key_of(ALICE)}
+
+    w.now = NOW + timedelta(minutes=10)  # the fault is over; Alice's cooldown isn't
+    # Alice again, claiming a new address in every forwarding header: still Alice, still cooling down.
+    again = serve(post(headers=spoofed("192.0.2.99")), lambda: w.breaker)
+    assert json.loads(again["body"])["reason"] == "cooldown"
+    # Bob, claiming to be Alice: counted as Bob, not refused by Alice's cooldown.
+    bob = serve(post(headers={VIEWER_HEADER: BOB, **spoofed(alice_ip)}), lambda: w.breaker)
+    assert json.loads(bob["body"])["reason"] == "started"
+    assert visitor_keys(w) == {key_of(ALICE), key_of(BOB)}
+
+
+class Watched(dict):  # type: ignore[type-arg]
+    """Headers that note every name read from them, and any read of them all."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.read: list[str] = []
+
+    def get(self, key: Any, default: Any = None) -> Any:
+        self.read.append(key)
+        return super().get(key, default)
+
+    def __getitem__(self, key: Any) -> Any:
+        self.read.append(key)
+        return super().__getitem__(key)
+
+    def __contains__(self, key: Any) -> bool:
+        self.read.append(key)
+        return super().__contains__(key)
+
+    def __iter__(self) -> Any:
+        self.read.append("(all)")
+        return super().__iter__()
+
+    def keys(self) -> Any:
+        self.read.append("(all)")
+        return super().keys()
+
+    def items(self) -> Any:
+        self.read.append("(all)")
+        return super().items()
+
+    def values(self) -> Any:
+        self.read.append("(all)")
+        return super().values()
+
+
+def test_the_break_function_reads_two_headers_and_the_read_function_none() -> None:
+    w = World()
+    sent = Watched({"content-type": "application/json", VIEWER_HEADER: ALICE, **spoofed("198.51.100.20"), "user-agent": "x"})
+    serve({**post(), "headers": sent}, lambda: w.breaker)
+    assert sorted(set(sent.read)) == ["cloudfront-viewer-address", "content-type"]
+
+    now = datetime(2026, 12, 1, 3, 0, tzinfo=UTC)
+    docs = Documents(Store(FakeDynamoDB(recorded()), TABLES), Reader(FakeCloudWatch({})), Cleaner("000011112222"), lambda: now)
+    for path in ("/api/live", "/api/incidents", "/api/incidents/checkout-api-20261126T183624Z", "/elsewhere"):
+        seen = Watched(spoofed("198.51.100.20"))
+        handler.serve({"rawPath": path, "headers": seen, "requestContext": {"http": {"method": "GET"}}}, lambda: docs)
+        assert seen.read == []
 
 
 # --- the log-line rule: the hostile corpus, through both handlers ------------------------------------
