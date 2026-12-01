@@ -111,6 +111,14 @@ jobs:
         working-directory: remediation
         run: python3 build_flow.py
 
+      # The demo functions' package, which the apply zips once per function:
+      # the demo, core, the commit hooks' scanner, and core's locked
+      # dependencies for Linux arm64 and Python 3.12 (boto3 is the runtime's).
+      # Prints the staged folder's SHA-256 to compare.
+      - name: Build the demo functions' package
+        working-directory: demo
+        run: python3 build_demo.py
+
       # The knowledge base's documents, one per runbook section, which the apply
       # uploads, and their manifest, which the plan reads. Stdlib only; a runbook
       # that breaks the format fails the deploy here, before anything changes.
@@ -149,6 +157,32 @@ jobs:
           cat health.json
           jq -e --arg version "$version" \
             '.status == "ok" and .service == "checkout-api" and .version == $version' health.json
+
+      # The demo's functions, signed with the deploy role's session (their
+      # URLs take SigV4 only): the read function's live document, and the
+      # break function refusing a mode that isn't one, a 400 that reads and
+      # writes nothing. Both prove the package imports on Lambda. Prints
+      # statuses only: the documents are the page's, not the log's.
+      - name: Smoke test the demo's functions
+        run: |
+          read_url="$(terraform output -raw demo_read_url)"
+          break_url="$(terraform output -raw demo_break_url)"
+          signed=(--aws-sigv4 "aws:amz:${AWS_REGION}:lambda"
+                  --user "${AWS_ACCESS_KEY_ID}:${AWS_SECRET_ACCESS_KEY}"
+                  -H "x-amz-security-token: ${AWS_SESSION_TOKEN}")
+          for attempt in 1 2 3 4 5 6; do
+            status=$(curl -sS -o live.json -w '%{http_code}' "${signed[@]}" "${read_url}api/live") || status=000
+            [ "$status" = 200 ] && break
+            echo "attempt $attempt: HTTP $status"
+            sleep 10
+          done
+          echo "GET /api/live: HTTP $status"
+          jq -e '.v == 1 and (.demo.phase | type == "string")' live.json > /dev/null
+          status=$(curl -sS -o refused.json -w '%{http_code}' "${signed[@]}" \
+            -H "content-type: application/json" --data '{"mode":"none"}' "${break_url}api/break") || status=000
+          echo "POST /api/break, no such mode: HTTP $status"
+          [ "$status" = 400 ]
+          jq -e '. == {"error": "invalid"}' refused.json > /dev/null
 
       # Sync the knowledge base with the sections just uploaded, then check it
       # holds exactly this build: every section scanned, none failed, and one
