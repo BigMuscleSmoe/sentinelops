@@ -52,3 +52,13 @@ output "remediation_function_name" {
 output "remediation_alias_arn" {
   value = aws_lambda_alias.remediation_live.arn
 }
+
+# The demo's function URLs: SigV4 only, for the deploy's smoke test now and
+# evening 5's distribution.
+output "demo_read_url" {
+  value = aws_lambda_function_url.demo_read.function_url
+}
+
+output "demo_break_url" {
+  value = aws_lambda_function_url.demo_break.function_url
+}
