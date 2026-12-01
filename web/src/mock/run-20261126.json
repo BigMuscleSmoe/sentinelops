@@ -1843,7 +1843,8 @@
     "at": "2026-11-26T18:37:25.935Z",
     "kind": "pr_same_fix",
     "number": 2,
-    "commented": true
+    "commented": true,
+    "title": "Fix checkout/pricing.py on release 1.43.0 (incident checkout-api-20261126T183624Z)"
    }
   ],
   "checkpoints": [

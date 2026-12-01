@@ -95,10 +95,10 @@ def test_the_live_break_reads_back_as_the_same_fix_with_its_comment() -> None:
 
     assert settled
     assert detail.pr.state == "same_fix_open" and detail.pr.number == 2  # type: ignore[union-attr]
-    # Its PR was opened by the recorded run, whose ID its title names.
+    # Its event was written before the flow recorded the open PR's title, so the card has none.
     assert detail.pr.title is None  # type: ignore[union-attr]
     same_fix = [e for e in detail.trace if e["kind"] == "pr_same_fix"]
-    assert same_fix == [{"seq": same_fix[0]["seq"], "at": same_fix[0]["at"], "kind": "pr_same_fix", "number": 2, "commented": True}]
+    assert same_fix == [{"seq": same_fix[0]["seq"], "at": same_fix[0]["at"], "kind": "pr_same_fix", "number": 2, "commented": True, "title": None}]
 
 
 def test_an_answer_the_gate_refuses_has_no_pr_and_says_why() -> None:

@@ -20,6 +20,8 @@ from collections.abc import Iterator
 from dataclasses import asdict, dataclass
 from typing import Any
 
+from sentinelops_core import trace as fmt
+
 from sentinelops_remediation import body as texts
 from sentinelops_remediation.body import CHECK, Incident
 from sentinelops_remediation.github import OWNER, GitHubApp, Refused, Unavailable
@@ -47,6 +49,7 @@ class Pull:
     head_sha: str
     pushed: bool  # whether this incident committed the file
     commented: bool = False  # whether this incident's same-fix comment is on the PR (a day's cap can stop it)
+    title: str | None = None  # the PR's title if it's in the form the flow writes (fmt.PR_TITLE), else None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -131,6 +134,7 @@ def open_or_update(github: GitHubApp, fix: Validated, hypothesis_body: str, inci
         head_sha=head,
         pushed=pushed,
         commented=commented,
+        title=_title(found),
     )
 
 
@@ -172,6 +176,12 @@ def _branch_head(github: GitHubApp, branch: str) -> str | None:
         if refused.status == 404:
             return None
         raise
+
+
+def _title(pull: dict[str, Any]) -> str | None:
+    """The PR's title, kept only in the flow's own form: anyone with write access can edit it."""
+    title = pull.get("title")
+    return title if isinstance(title, str) and fmt.PR_TITLE.fullmatch(title) else None
 
 
 def _open_pull(github: GitHubApp, fix: Validated) -> dict[str, Any] | None:

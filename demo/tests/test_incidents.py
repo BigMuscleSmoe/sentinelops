@@ -167,6 +167,23 @@ def test_once_recorded_the_flows_result_gives_the_state(recorded_map: dict[str, 
     assert (view.state, view.number, view.conclusion, view.finished_at) == (state, number, conclusion, "2026-11-26T18:38:31.000Z")
 
 
+OPEN_TITLE = "Fix checkout/pricing.py on release 1.43.0 (incident checkout-api-20261124T010000Z)"
+
+
+def test_a_same_fixs_card_shows_the_title_the_flow_recorded_running_or_finished() -> None:
+    h = hypothesis()
+    running = {k: v for k, v in ITEM.items() if k != "remediation"}
+    finished = {**ITEM, "remediation": {"status": "ready", "pr": "commented", "pr_number": 2, "checks": "success", "commented": True, "finished_at": "2026-11-26T18:38:31Z"}}
+    titled = events(HANDED, fmt.PrSameFix(number=2, commented=True, title=OPEN_TITLE), PENDING)
+    untitled = events(HANDED, SAME, PENDING)  # an event written before the flow recorded titles
+
+    for item in (running, finished):
+        card = inc.pr(RECORDED_RUN, item, h, "answered", titled, CLEAN, NOW)
+        assert card is not None and (card.state, card.number, card.title) == ("same_fix_open", 2, OPEN_TITLE)
+        bare = inc.pr(RECORDED_RUN, item, h, "answered", untitled, CLEAN, NOW)
+        assert bare is not None and (bare.state, bare.title) == ("same_fix_open", None)
+
+
 def test_a_gap_shows_its_source_as_gap_and_every_other_item_its_own() -> None:
     gap = {"kind": "gap", "start": "18:35:40", "end": "18:36:20", "seconds": 40.0, "note": "No log line between the deploy and the first 500."}
     shown = inc.answer(hypothesis(evidence=[*ANSWER["evidence"], gap]), CLEAN)

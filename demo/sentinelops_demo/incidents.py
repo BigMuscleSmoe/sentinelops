@@ -246,6 +246,11 @@ def flow_view(item: Mapping[str, Any], events: Callable[[], Sequence[fmt.EventMo
     return FlowView(state, number, conclusion, None)
 
 
+def _same_fix_title(events: Callable[[], Iterable[Any]]) -> str | None:
+    """The open PR's title, as the flow's pr_same_fix event recorded it (null if it didn't)."""
+    return next((e.title for e in events() if getattr(e, "kind", None) == "pr_same_fix"), None)
+
+
 def pr(
     incident_id: str,
     item: Mapping[str, Any],
@@ -287,8 +292,9 @@ def pr(
         blockers=[],
         number=view.number,
         url=f"{REPO_URL}/pull/{view.number}",
-        # A same fix's PR was opened by an earlier incident, whose ID its title names.
-        title=None
+        # A same fix's PR was opened by an earlier incident, whose ID its title names: the
+        # flow recorded that title when it found the PR, so no GitHub call is made here.
+        title=clean.maybe(_same_fix_title(events), "title")
         if view.state == "same_fix_open"
         else clean(f"Fix {patch.file_path} on release {patch.version} (incident {incident_id})", "title"),
         branch=clean(f"sentinelops/fix-{patch.version}-{PurePosixPath(patch.file_path).stem}", "branch"),

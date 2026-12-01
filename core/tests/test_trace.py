@@ -9,6 +9,9 @@ import re
 from pathlib import Path
 from typing import get_args
 
+import pytest
+from pydantic import ValidationError
+
 from sentinelops_core import trace
 
 CONTRACT = (Path(__file__).resolve().parents[2] / "web" / "src" / "api" / "contract.ts").read_text(encoding="utf-8")
@@ -44,3 +47,29 @@ def test_the_shared_names_and_caps_are_the_contracts() -> None:
     assert set(get_args(trace.HaltReason)) == union("HaltReason")
     assert f"export const TEXT_CHARS = {trace.TEXT_CHARS:_};" in CONTRACT
     assert trace.INCIDENT_ID.fullmatch("checkout-api-20261126T183624Z")
+
+
+FLOW_TITLE = "Fix checkout/pricing.py on release 1.43.0 (incident checkout-api-20261126T183624Z)"
+
+
+def test_a_same_fix_keeps_its_prs_title_only_in_the_form_the_flow_writes() -> None:
+    assert trace.PrSameFix(number=2, commented=True, title=FLOW_TITLE).title == FLOW_TITLE
+    assert trace.PrSameFix(number=2, commented=True).title is None  # written before titles were recorded
+    assert trace.EVENT.validate_json('{"kind": "pr_same_fix", "number": 2, "commented": true}').title is None
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        FLOW_TITLE + " (reverted)",
+        "x" + FLOW_TITLE,
+        FLOW_TITLE + "\nmore",
+        "Fix services/checkout-api/checkout/pricing.py on release 1.43.0 (incident checkout-api-20261126T183624Z)",
+        "Fix checkout/pricing.py on release 1.43 (incident checkout-api-20261126T183624Z)",
+        "Revert the pricing change",
+    ],
+)
+def test_a_title_in_any_other_form_isnt_an_event(title: str) -> None:
+    assert trace.PR_TITLE.fullmatch(title) is None
+    with pytest.raises(ValidationError):
+        trace.PrSameFix(number=2, commented=True, title=title)

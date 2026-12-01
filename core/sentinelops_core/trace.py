@@ -21,7 +21,8 @@ An item:
 
 Nothing here scans text. The agent's events carry the model's words and its
 tools' results, capped and scanned before they're built (agent/run_trace.py); the
-flow's carry numbers and fixed names only.
+flow's carry numbers and fixed names only, and an open PR's title only in the
+form the flow writes one (PR_TITLE), which leaves no room for free text.
 """
 
 import re
@@ -36,6 +37,12 @@ TEXT_CHARS = 4_000  # a text field's cap: a tool's result, a thought, the agent'
 ARG_CHARS = 200  # a tool argument's
 DETAIL_CHARS = 300
 INCIDENT_ID = re.compile(r"[a-z][a-z0-9-]{0,40}-\d{8}T\d{6}Z", re.ASCII)
+# A fix PR's title as the flow writes it (remediation body.title): a checkout/ module, a
+# release, an incident. GitHub hands back whatever the title is now; only this form is kept.
+PR_TITLE = re.compile(
+    rf"Fix checkout/[a-z_][a-z0-9_]{{0,60}}\.py on release \d{{1,3}}\.\d{{1,3}}\.\d{{1,3}} \(incident {INCIDENT_ID.pattern}\)",
+    re.ASCII,
+)
 AGENT = "agent"
 FLOW = "flow"
 POLLS = 15  # the flow's check polls at most (remediation flow.POLLS)
@@ -54,6 +61,7 @@ HaltReason = Literal["tool_calls", "input_tokens", "cost", "wall_clock", "resend
 RejectedCheck = Literal["gate", "release", "base", "patch", "scan", "rules"]
 Count = Annotated[int, Field(ge=0)]
 Number = Annotated[int, Field(ge=1)]
+PrTitle = Annotated[str, Field(pattern=rf"^{PR_TITLE.pattern}$")]
 Text = Annotated[str, Field(max_length=TEXT_CHARS)]
 CallId = Annotated[str, Field(pattern=r"^t[1-9][0-9]{0,2}$")]
 
@@ -137,11 +145,16 @@ class PrOpened(EventModel):
 
 
 class PrSameFix(EventModel):
-    """The same fix was already open: a comment on it, at most one a day (commented says whether this one made it)."""
+    """The same fix was already open: a comment on it, at most one a day (commented says whether this one made it).
+
+    title is that PR's, which an earlier incident's flow wrote: null if it's no longer
+    in that form (someone edited it), and on events written before it was recorded.
+    """
 
     kind: Literal["pr_same_fix"] = "pr_same_fix"
     number: Number
     commented: bool
+    title: PrTitle | None = None
 
 
 class PrChecks(EventModel):

@@ -26,9 +26,10 @@ INCIDENT_ID = "checkout-api-20261125T043000Z"
 RUN = recorded("check_runs-main-checkout-api")["json"]["check_runs"][0]
 
 
-def pull(body: str = "", draft: bool = True, number: int = NUMBER) -> dict[str, Any]:
+def pull(body: str = "", draft: bool = True, number: int = NUMBER, title: str = "") -> dict[str, Any]:
     return {
         "number": number,
+        "title": title,
         "html_url": f"https://github.com/BigMuscleSmoe/sentinelops/pull/{number}",
         "node_id": f"PR_kwTest{number}",
         "draft": draft,

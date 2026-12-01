@@ -8,6 +8,7 @@ import pytest
 from answers import hypothesis
 from hostile import CORPUS, LONG
 
+from sentinelops_core import trace as fmt
 from sentinelops_core.models import Evidence, Hypothesis, Inference
 from sentinelops_remediation import body
 from sentinelops_remediation.body import Incident
@@ -138,6 +139,7 @@ def test_the_title_commit_message_and_comments_never_see_the_answer() -> None:
     for build in (body.title, body.commit_message, body.same_fix_comment, body.checks_comment):
         assert not {"hypothesis", "answer"} & set(inspect.signature(build).parameters), build.__name__
     assert body.title(FIX, INCIDENT) == "Fix checkout/pricing.py on release 1.43.0 (incident checkout-api-20261125T043000Z)"
+    assert fmt.PR_TITLE.fullmatch(body.title(FIX, INCIDENT))  # the form a same fix's event keeps
     assert body.commit_message(FIX, INCIDENT).startswith("Fix checkout/pricing.py on release 1.43.0\n\n")
 
 

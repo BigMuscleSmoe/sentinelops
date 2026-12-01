@@ -220,7 +220,8 @@ def open_pr(deps: Deps, loaded: dict[str, Any]) -> dict[str, Any]:
         _trace(deps, incident_id, "open", fmt.PrOpened(number=opened["pull"]["number"]))
     elif opened["status"] == "commented":
         pull = opened["pull"]
-        _trace(deps, incident_id, "open", fmt.PrSameFix(number=pull["number"], commented=pull["commented"]))
+        same = fmt.PrSameFix(number=pull["number"], commented=pull["commented"], title=pull.get("title"))
+        _trace(deps, incident_id, "open", same)
     elif opened["status"] == "rejected":
         _trace(deps, incident_id, "open", fmt.PrRejected(check=opened["rejected_check"]))
     else:

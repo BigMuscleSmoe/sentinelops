@@ -389,7 +389,12 @@ def test_a_trace_that_fails_changes_nothing_the_flow_does(capsys: pytest.Capture
     assert "arn:aws" not in json.dumps(lines)
 
 
-def test_a_same_fix_is_traced_and_recorded_with_whether_it_commented() -> None:
+# The open PR's title as the flow wrote it, for the earlier incident that opened it.
+OTHER_TITLE = "Fix checkout/pricing.py on release 1.43.0 (incident checkout-api-20261124T010000Z)"
+
+
+def same_fix_run(title: str) -> tuple[dict[str, Any], FakeIncidents, FakeGitHub, FakeTrace]:
+    """A same fix whose PR has this title, today's comment already made by another incident."""
     incidents, fake, trace = FakeIncidents(answered()), FakeGitHub(), FakeTrace()
     tokens(fake)
     validation(fake)
@@ -397,20 +402,32 @@ def test_a_same_fix_is_traced_and_recorded_with_whether_it_commented() -> None:
     fake.add("GET", BRANCH, 200, ref(HEAD_SHA))
     fake.add("GET", FILE_ON_BRANCH, 200, file(PRICING_1_42_0, BLOB_1_42_0))
     fake.add("GET", BRANCH, 200, ref(HEAD_SHA))
-    fake.add("GET", PULLS, 200, [pull(other)])
+    fake.add("GET", PULLS, 200, [pull(other, title=title)])
     # Another incident's same-fix comment, made today by the flow's clock: this one's is capped.
     today = flow.datetime.now(flow.UTC).date().isoformat()
     third = body.marker("checkout-api-20261126T120000Z") + "\nsame fix"
     fake.add("GET", COMMENTS, 200, [{"body": third, "created_at": f"{today}T00:00:01Z"}])
     checks(fake, [check_run("completed", "success")])
     ready(fake)
+    return result_of(Flow(incidents, fake, trace).run()), incidents, fake, trace
 
-    result = result_of(Flow(incidents, fake, trace).run())
+
+def test_a_same_fix_is_traced_and_recorded_with_whether_it_commented() -> None:
+    result, incidents, fake, trace = same_fix_run(OTHER_TITLE)
 
     assert (result["pr"], result["commented"]) == ("commented", False)
     assert incidents.records[0][2]["commented"] is False
     assert not any(u == url("create_comment", {"number": NUMBER}) for _, u in fake.sent())
-    assert trace.steps()[1] == ("open", fmt.PrSameFix(number=NUMBER, commented=False))
+    # The open PR's title, from the PR list the flow already reads: the page shows it with no GitHub call.
+    assert trace.steps()[1] == ("open", fmt.PrSameFix(number=NUMBER, commented=False, title=OTHER_TITLE))
+
+
+@pytest.mark.parametrize("title", [OTHER_TITLE + " [hotfix]", "Revert pricing", "", OTHER_TITLE + "\n<img src=x>"])
+def test_a_same_fix_whose_title_was_edited_is_traced_without_it(title: str) -> None:
+    result, _, _, trace = same_fix_run(title)
+
+    assert result["pr"] == "commented"
+    assert trace.steps()[1] == ("open", fmt.PrSameFix(number=NUMBER, commented=False, title=None))
 
 
 def test_a_rejected_patch_and_a_missing_incident_are_traced_by_their_names() -> None:

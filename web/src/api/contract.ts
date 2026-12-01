@@ -150,7 +150,7 @@ export type TraceEvent = { seq: number; at: Iso } & (
   | { kind: "halted"; by: HaltReason }
   | { kind: "handed_off" }
   | { kind: "pr_opened"; number: number }
-  | { kind: "pr_same_fix"; number: number; commented: boolean } // the same fix was already open; a comment at most once a day
+  | { kind: "pr_same_fix"; number: number; commented: boolean; title: string | null } // the same fix was already open; a comment at most once a day; title that PR's, null if edited or not recorded
   | { kind: "pr_checks"; check: string; state: "pending" | "success" | "failure"; poll: number }
   | { kind: "pr_ready"; number: number }
   | { kind: "pr_rejected"; check: string } // the flow's own check refused the patch
