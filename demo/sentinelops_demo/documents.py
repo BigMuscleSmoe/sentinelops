@@ -7,6 +7,7 @@ run, whose backfilled trace has no TTL. Reads stop at MAX_INCIDENTS found.
 """
 
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, get_args
 
@@ -15,7 +16,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 from sentinelops_core.models import PrBlocker
 
 from . import incidents as inc
-from . import runbooks, summary
+from . import limits, runbooks, summary
 from .contract import (
     MAX_INCIDENTS,
     Demo,
@@ -36,8 +37,8 @@ from .texts import Cleaner
 
 RECORDED_RUN = "checkout-api-20261126T183624Z"  # the demo's recorded run (PR #2), backfilled, kept
 TRACE_DAYS = 9  # the trace's 7-day TTL, plus the up to 2 days DynamoDB can take to delete an expired item
-DAILY_LIMIT = 20
-MONTHLY_LIMIT = 200
+DAILY_LIMIT = limits.DAILY_LIMIT
+MONTHLY_LIMIT = limits.MONTHLY_LIMIT
 FAULT = timedelta(seconds=390)  # the controller's: a fault ends with its burst
 JOIN_AFTER_END = timedelta(seconds=60)  # an alarm can fire this long after a fault ends
 MODES: frozenset[str] = frozenset(get_args(Mode))
@@ -49,12 +50,46 @@ def _when(value: Any) -> datetime | None:
     return None
 
 
-def next_midnight(now: datetime) -> datetime:
-    return datetime(now.year, now.month, now.day, tzinfo=UTC) + timedelta(days=1)
+@dataclass(frozen=True)
+class Global:
+    """The demo's global state, as both functions read it: the limits' inputs, and what the live view adds."""
+
+    demo: limits.Demo
+    state: dict[str, Any] | None  # triage's state item
+    open_id: str | None  # the open incident's ID
+    fault: dict[str, Any] | None  # the controller's flag: mode and times only
 
 
-def next_month(now: datetime) -> datetime:
-    return datetime(now.year + now.month // 12, now.month % 12 + 1, 1, tzinfo=UTC)
+def read_global(store: Store, now: datetime) -> Global:
+    """Triage's state, the controller's flag, the lock, and the demo's pause and count items."""
+    state = store.service_state()
+    latest = None if state is None else state.get("incident")
+    quiet = None if state is None or state.get("quiet_since") is None else inc.parse_time(state["quiet_since"])
+    open_id = None
+    closes = None
+    if latest is not None:
+        closes = inc.closing(inc.parse_time(latest["opened_at"]), quiet)
+        if now < closes:
+            open_id = latest["id"]
+    fault = store.fault()
+    lock = store.lock()
+    demo = store.demo(f"{now:%Y-%m-%d}", f"{now:%Y-%m}")
+    return Global(
+        limits.Demo(
+            manual_pause="manual" in demo,
+            deploy_pause_ends=_when(demo.get("deploy", {}).get("expires_at")),
+            fault_ends=None if fault is None else _when(fault.get("expires_at")),
+            open_incident=open_id is not None,
+            # Once it's quiet its closing is known: 10 quiet minutes on, or 60 from opening.
+            open_closes=closes if open_id is not None and quiet is not None else None,
+            lock_ends=None if lock is None else _when(lock.get("expires_at")),
+            used_today=int(demo.get(f"day#{now:%Y-%m-%d}", {}).get("n", 0)),
+            used_month=int(demo.get(f"month#{now:%Y-%m}", {}).get("n", 0)),
+        ),
+        state,
+        open_id,
+        fault,
+    )
 
 
 class Documents:
@@ -69,12 +104,8 @@ class Documents:
     def live(self) -> tuple[Live, bool]:
         """The live view, and whether a break or run is live (the edge keeps it 2 s then, else 15)."""
         now = self._clock()
-        state = self._store.service_state()
-        latest = None if state is None else state.get("incident")
-        quiet = None if state is None or state.get("quiet_since") is None else inc.parse_time(state["quiet_since"])
-        open_id = None
-        if latest is not None and now < inc.closing(inc.parse_time(latest["opened_at"]), quiet):
-            open_id = latest["id"]
+        found = read_global(self._store, now)
+        state, open_id, demo = found.state, found.open_id, found.demo
 
         shown: IncidentDetail | None = None
         if open_id is not None:
@@ -86,24 +117,15 @@ class Documents:
             if newest is not None:
                 shown = self._detail(newest, now, state)
 
-        fault = self._store.fault()
-        fault_ends = None if fault is None else _when(fault.get("expires_at"))
+        fault = found.fault
         fault_at = None if fault is None else _when(fault.get("set_at"))
+        fault_active = demo.fault_active(now)
         injected = None
-        if fault is not None and fault_ends is not None and now < fault_ends:
+        if fault is not None and fault_active and demo.fault_ends is not None:
             mode = fault.get("mode")
             if mode in MODES and fault_at is not None:
-                injected = Injected(mode=mode, at=inc.iso(fault_at), fault_ends_at=inc.iso(fault_ends))
-        fault_active = fault_ends is not None and now < fault_ends
-        lock = self._store.lock()
-        locked = lock is not None and (_when(lock.get("expires_at")) or now) > now
-
-        demo = self._store.demo(f"{now:%Y-%m-%d}", f"{now:%Y-%m}")
-        deploy_pause = _when(demo.get("deploy", {}).get("expires_at"))
-        manual_pause = "manual" in demo
-        paused = manual_pause or (deploy_pause is not None and deploy_pause > now)
-        used_today = int(demo.get(f"day#{now:%Y-%m-%d}", {}).get("n", 0))
-        used_month = int(demo.get(f"month#{now:%Y-%m}", {}).get("n", 0))
+                injected = Injected(mode=mode, at=inc.iso(fault_at), fault_ends_at=inc.iso(demo.fault_ends))
+        paused = demo.paused(now)
 
         is_open = shown is not None and shown.id == open_id
         phase: Phase
@@ -121,20 +143,8 @@ class Documents:
             phase = "ready"
         live = phase not in ("ready", "paused")
 
-        busy = fault_active or open_id is not None or locked
-        blocked = None
-        retry = None
-        if paused:
-            blocked = "paused"
-            retry = deploy_pause if not manual_pause else None
-        elif busy:
-            blocked = "busy"
-            if open_id is not None and quiet is not None:
-                retry = inc.closing(inc.parse_time(latest["opened_at"]), quiet)  # type: ignore[index]
-        elif used_today >= DAILY_LIMIT:
-            blocked, retry = "daily", next_midnight(now)
-        elif used_month >= MONTHLY_LIMIT:
-            blocked, retry = "monthly", next_month(now)
+        # The global limits only: this document is the same for every visitor (limits.py).
+        blocked, retry = limits.refusal(demo, now) or (None, None)
 
         metrics: Metrics | None = None
         if fault_active or open_id is not None:
@@ -150,7 +160,7 @@ class Documents:
                 blocked=blocked,
                 retry_at=None if retry is None else inc.iso(retry),
                 injected=injected,
-                today=Today(used=used_today, limit=DAILY_LIMIT),
+                today=Today(used=demo.used_today, limit=DAILY_LIMIT),
             ),
             incident=shown,
             metrics=metrics,
