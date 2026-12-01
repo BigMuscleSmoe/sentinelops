@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [agent, core, tools, services/checkout-api, trigger, remediation]
+        project: [agent, core, tools, services/checkout-api, trigger, remediation, demo]
     defaults:
       run:
         working-directory: ${{ matrix.project }}

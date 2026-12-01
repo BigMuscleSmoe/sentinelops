@@ -1,0 +1,1597 @@
+{
+ "incidents": [
+  {
+   "pk": {
+    "S": "checkout-api"
+   },
+   "sk": {
+    "S": "state"
+   },
+   "state": {
+    "S": "{\"alarms\":{\"sentinelops-checkout-errors\":{\"state\":\"OK\",\"at\":\"2026-12-01T01:56:14.321Z\"},\"sentinelops-checkout-latency\":{\"state\":\"OK\",\"at\":\"2026-10-30T22:19:48.817Z\"},\"sentinelops-checkout-pool-wait\":{\"state\":\"OK\",\"at\":\"2026-10-30T22:19:45.765Z\"}},\"incident\":{\"id\":\"checkout-api-20261201T014954Z\",\"opened_at\":\"2026-12-01T01:49:54.322Z\",\"opened_by\":\"sentinelops-checkout-errors\",\"alarmed\":[\"sentinelops-checkout-errors\"]},\"quiet_since\":\"2026-12-01T01:56:14.321Z\"}"
+   },
+   "version": {
+    "N": "24"
+   }
+  },
+  {
+   "cost_usd": {
+    "N": "0.010148"
+   },
+   "handoff": {
+    "S": "handed_off"
+   },
+   "handoff_at": {
+    "S": "2026-11-26T18:37:19.935Z"
+   },
+   "hypothesis": {
+    "S": "{\"root_cause\": \"Deploy 1.43.0 (commit 9c41e7b, \\\"Simplify promo pricing\\\") removed the `if promo is None: return subtotal_cents` guard from apply_promo in checkout/pricing.py. Every POST /checkout with no promo code now evaluates promo[\\\"percent_off\\\"] on None and raises TypeError, returning a 500. Checkouts that carry a promo still succeed. The error rate stepped from 0% to about 12-17% in the same 10-second period the deploy went live.\", \"confidence\": 0.95, \"evidence\": [{\"kind\": \"value\", \"source\": \"m1\", \"column\": \"err%\", \"at\": \"18:35:40\", \"start\": null, \"end\": null, \"lines\": null, \"value\": \"0.0\", \"low\": null, \"high\": null, \"count\": null, \"seconds\": null, \"note\": \"error rate at 0% in the period before the onset\"}, {\"kind\": \"range\", \"source\": \"m1\", \"column\": \"err%\", \"at\": null, \"start\": \"18:35:50\", \"end\": \"18:36:10\", \"lines\": null, \"value\": null, \"low\": 12.0, \"high\": 17.2, \"count\": null, \"seconds\": null, \"note\": \"error rate steps up at once to 12-17% and holds; the 18:36:20 and 18:36:30 rows are still filling in and are not cited\"}, {\"kind\": \"range\", \"source\": \"m1\", \"column\": \"pool_wait_p99_ms\", \"at\": null, \"start\": \"18:35:50\", \"end\": \"18:36:10\", \"lines\": null, \"value\": null, \"low\": 0.5, \"high\": 0.5, \"count\": null, \"seconds\": null, \"note\": \"pool wait stays near zero through the onset\"}, {\"kind\": \"range\", \"source\": \"m1\", \"column\": \"payments_p99_ms\", \"at\": null, \"start\": \"18:35:50\", \"end\": \"18:36:10\", \"lines\": null, \"value\": null, \"low\": 70.4, \"high\": 139.0, \"count\": null, \"seconds\": null, \"note\": \"payments-api latency in its usual range; no timeouts (payments_timeouts 0 in these rows)\"}, {\"kind\": \"range\", \"source\": \"m1\", \"column\": \"db_query_p50_ms\", \"at\": null, \"start\": \"18:35:50\", \"end\": \"18:36:10\", \"lines\": null, \"value\": null, \"low\": 57.1, \"high\": 61.0, \"count\": null, \"seconds\": null, \"note\": \"database time flat\"}, {\"kind\": \"value\", \"source\": \"d1\", \"column\": \"version\", \"at\": \"2026-11-26T18:35:50.391Z\", \"start\": null, \"end\": null, \"lines\": null, \"value\": \"1.43.0\", \"low\": null, \"high\": null, \"count\": null, \"seconds\": null, \"note\": \"the deploy whose time matches the onset to the second; it is the newest deploy and the only one before the errors\"}, {\"kind\": \"value\", \"source\": \"d1\", \"column\": \"CART_TTL_HOURS\", \"at\": \"2026-11-26T14:34:19.493Z\", \"start\": null, \"end\": null, \"lines\": null, \"value\": \"24->48\", \"low\": null, \"high\": null, \"count\": null, \"seconds\": null, \"note\": \"config change about four hours before the onset; cart TTL does not act on pricing or checkout's failing step, so it is not the cause\"}, {\"kind\": \"value\", \"source\": \"d1\", \"column\": \"version\", \"at\": \"2026-11-17T05:51:12.756Z\", \"start\": null, \"end\": null, \"lines\": null, \"value\": \"1.43.0\", \"low\": null, \"high\": null, \"count\": null, \"seconds\": null, \"note\": \"earlier 1.43.0 deploy, rolled back on 11-17; it is not in the current window and does not match the onset\"}, {\"kind\": \"count\", \"source\": \"l1\", \"column\": \"error_type\", \"at\": null, \"start\": null, \"end\": null, \"lines\": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20], \"value\": \"TypeError\", \"low\": null, \"high\": null, \"count\": 20, \"seconds\": null, \"note\": \"every shown failure is a TypeError on POST /checkout, version 1.43.0, with stack checkout/app.py:72 -> app.py:136 -> pricing.py:11 -> pricing.py:15 apply_promo\"}, {\"kind\": \"count\", \"source\": \"l2\", \"column\": \"has_promo\", \"at\": null, \"start\": null, \"end\": null, \"lines\": [1, 3, 4, 5, 6, 7, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 24, 25, 26, 27, 29], \"value\": \"false\", \"low\": null, \"high\": null, \"count\": 22, \"seconds\": null, \"note\": \"all 22 of the 500s in the sample have has_promo false\"}, {\"kind\": \"count\", \"source\": \"l2\", \"column\": \"status\", \"at\": null, \"start\": null, \"end\": null, \"lines\": [2, 8, 10, 20, 22, 23, 28, 30], \"value\": \"200\", \"low\": null, \"high\": null, \"count\": 8, \"seconds\": null, \"note\": \"all 8 successful checkouts in the sample carry has_promo true, so the failing path is the no-promo path\"}, {\"kind\": \"value\", \"source\": \"l2\", \"column\": \"latency_ms\", \"at\": \"2026-11-26T18:36:42.950Z\", \"start\": null, \"end\": null, \"lines\": [3], \"value\": \"4.6\", \"low\": null, \"high\": null, \"count\": null, \"seconds\": null, \"note\": \"failing requests answer in a few ms, before any database or payments work, consistent with a code fault rather than a dependency\"}], \"inferences\": [{\"claim\": \"The 1.43.0 deploy at 18:35:50 caused the 500s: the onset matches its deploy time to the second, and the stack points at the function it changed.\", \"rests_on\": [\"e6\", \"e7\", \"e8\", \"e9\"]}, {\"claim\": \"The removed guard is the defect: 1.42.0 had `if promo is None: return subtotal_cents` (source c2, lines 15-16), and 1.43.0 dropped it (source c1, line 15), so a None promo reaches promo[\\\"percent_off\\\"].\", \"rests_on\": [\"e9\", \"e10\", \"e11\"]}, {\"claim\": \"The failures are not a payments or database problem: payments latency, pool wait, and database time stay in their normal ranges while the 500s appear, and the 500s return in a few milliseconds.\", \"rests_on\": [\"e2\", \"e3\", \"e4\", \"e5\", \"e12\"]}], \"not_checked\": [\"How many checkouts in total carry no promo, so the exact expected share of failures; the samples show it is roughly two-thirds of POST /checkout lines.\", \"Whether any 500 on 1.43.0 has has_promo true; the samples show none, but only 30 lines were read.\", \"Whether the 1.43.0 deploy also changed other code paths; only pricing.py was read for both versions.\", \"Whether any other route calls apply_promo; only POST /checkout failures were checked.\"], \"affected_component\": \"checkout-api (pricing.py apply_promo, release 1.43.0)\", \"fault_location\": \"this_service\", \"runbook_cited\": \"bad-deploy.md\", \"remediation\": {\"source\": \"c1\", \"file_path\": \"checkout/pricing.py\", \"edits\": [{\"old\": \"def apply_promo(subtotal_cents: int, promo: Mapping[str, Any] | None) -> int:\\n    return subtotal_cents - subtotal_cents * promo[\\\"percent_off\\\"] // 100\", \"new\": \"def apply_promo(subtotal_cents: int, promo: Mapping[str, Any] | None) -> int:\\n    if promo is None:\\n        return subtotal_cents\\n    return subtotal_cents - subtotal_cents * promo[\\\"percent_off\\\"] // 100\"}], \"rationale\": \"Restores the None guard that 1.42.0 had and 1.43.0 removed, so checkouts without a promo return the subtotal instead of raising TypeError. Rolling back to 1.42.0 would also clear the errors.\", \"version\": \"1.43.0\", \"file_sha256\": \"31fa6c62c375a34824aba620e9072b5a9a591865deb27beb4732b8a70183184d\", \"diff\": \"--- a/services/checkout-api/checkout/pricing.py\\n+++ b/services/checkout-api/checkout/pricing.py\\n@@ -12,4 +12,6 @@\\n \\n \\n def apply_promo(subtotal_cents: int, promo: Mapping[str, Any] | None) -> int:\\n+    if promo is None:\\n+        return subtotal_cents\\n     return subtotal_cents - subtotal_cents * promo[\\\"percent_off\\\"] // 100\\n\"}, \"halted_by\": null, \"running_version\": \"1.43.0\"}"
+   },
+   "incident": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "input_tokens": {
+    "N": "78289"
+   },
+   "invoked_at": {
+    "S": "2026-11-26T18:36:25.594Z"
+   },
+   "model_calls": {
+    "N": "4"
+   },
+   "opened_at": {
+    "S": "2026-11-26T18:36:24.319Z"
+   },
+   "opened_by": {
+    "S": "sentinelops-checkout-errors"
+   },
+   "pk": {
+    "S": "checkout-api"
+   },
+   "remediation": {
+    "M": {
+     "checks": {
+      "S": "success"
+     },
+     "finished_at": {
+      "S": "2026-11-26T18:38:31Z"
+     },
+     "pr": {
+      "S": "opened"
+     },
+     "pr_number": {
+      "N": "2"
+     },
+     "pr_url": {
+      "S": "https://github.com/BigMuscleSmoe/sentinelops/pull/2"
+     },
+     "pushed": {
+      "BOOL": true
+     },
+     "status": {
+      "S": "ready"
+     }
+    }
+   },
+   "seconds": {
+    "N": "48.9"
+   },
+   "sk": {
+    "S": "incident#checkout-api-20261126T183624Z"
+   },
+   "status": {
+    "S": "done"
+   },
+   "tool_calls": {
+    "L": [
+     {
+      "S": "get_metrics"
+     },
+     {
+      "S": "get_recent_logs"
+     },
+     {
+      "S": "get_deploy_history"
+     },
+     {
+      "S": "search_runbooks"
+     },
+     {
+      "S": "read_repo_file"
+     },
+     {
+      "S": "read_repo_file"
+     },
+     {
+      "S": "get_recent_logs"
+     }
+    ]
+   }
+  },
+  {
+   "alarm": {
+    "S": "sentinelops-checkout-errors"
+   },
+   "at": {
+    "S": "2026-11-26T18:36:24.319Z"
+   },
+   "incident": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "pk": {
+    "S": "checkout-api"
+   },
+   "sk": {
+    "S": "change#2026-11-26T18:36:24.319Z#sentinelops-checkout-errors"
+   },
+   "state": {
+    "S": "ALARM"
+   },
+   "verdict": {
+    "S": "new"
+   }
+  },
+  {
+   "alarm": {
+    "S": "sentinelops-checkout-errors"
+   },
+   "at": {
+    "S": "2026-11-26T18:42:44.326Z"
+   },
+   "incident": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "pk": {
+    "S": "checkout-api"
+   },
+   "sk": {
+    "S": "change#2026-11-26T18:42:44.326Z#sentinelops-checkout-errors"
+   },
+   "state": {
+    "S": "OK"
+   },
+   "verdict": {
+    "S": "ok"
+   }
+  },
+  {
+   "cost_usd": {
+    "N": "0.010797"
+   },
+   "handoff": {
+    "S": "handed_off"
+   },
+   "handoff_at": {
+    "S": "2026-12-01T01:50:51.953Z"
+   },
+   "hypothesis": {
+    "S": "{\"root_cause\": \"Release 1.43.0 (\\\"Simplify promo pricing\\\", deployed 01:49:26) removed the `if promo is None` guard from checkout/pricing.py apply_promo. Any checkout with no promo code now evaluates promo[\\\"percent_off\\\"] on None, raising TypeError, so the request returns 500. Checkouts that carry a promo succeed, which holds the error share at roughly 10-25% of POST /checkout traffic.\", \"confidence\": 0.93, \"evidence\": [{\"kind\": \"value\", \"source\": \"d1\", \"column\": \"version\", \"at\": \"2026-12-01T01:49:26.237Z\", \"start\": null, \"end\": null, \"lines\": null, \"value\": \"1.43.0\", \"low\": null, \"high\": null, \"count\": null, \"seconds\": null, \"note\": \"the only deploy in the window, a 'Simplify promo pricing' release, shortly before the error onset\"}, {\"kind\": \"value\", \"source\": \"m1\", \"column\": \"err%\", \"at\": \"01:49:20\", \"start\": null, \"end\": null, \"lines\": null, \"value\": \"25.0\", \"low\": null, \"high\": null, \"count\": null, \"seconds\": null, \"note\": \"first period with errors; the 01:49:20 bucket is 6 s before the deploy record, a small timing discrepancy to note\"}, {\"kind\": \"range\", \"source\": \"m1\", \"column\": \"err%\", \"at\": null, \"start\": \"01:49:20\", \"end\": \"01:50:00\", \"lines\": null, \"value\": null, \"low\": 9.4, \"high\": 25.0, \"count\": null, \"seconds\": null, \"note\": \"error share holds well above the 5% threshold from onset through the window\"}, {\"kind\": \"range\", \"source\": \"m1\", \"column\": \"pool_wait_p99_ms\", \"at\": null, \"start\": \"01:49:20\", \"end\": \"01:50:00\", \"lines\": null, \"value\": null, \"low\": 0.5, \"high\": 0.5, \"count\": null, \"seconds\": null, \"note\": \"pool wait flat at baseline, so no database or pool fault\"}, {\"kind\": \"range\", \"source\": \"m1\", \"column\": \"db_query_p50_ms\", \"at\": null, \"start\": \"01:49:20\", \"end\": \"01:50:00\", \"lines\": null, \"value\": null, \"low\": 52.2, \"high\": 62.5, \"count\": null, \"seconds\": null, \"note\": \"database time unchanged from baseline\"}, {\"kind\": \"range\", \"source\": \"m1\", \"column\": \"payments_p99_ms\", \"at\": null, \"start\": \"01:49:30\", \"end\": \"01:50:00\", \"lines\": null, \"value\": null, \"low\": 55.9, \"high\": 338.0, \"count\": null, \"seconds\": null, \"note\": \"payments-api calls answer normally; no timeouts (payments_timeouts 0)\"}, {\"kind\": \"count\", \"source\": \"l1\", \"column\": \"error_type\", \"at\": null, \"start\": null, \"end\": null, \"lines\": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20], \"value\": \"TypeError\", \"low\": null, \"high\": null, \"count\": 20, \"seconds\": null, \"note\": \"all 20 failing lines are TypeError 'NoneType' object is not subscriptable\"}, {\"kind\": \"all\", \"source\": \"l1\", \"column\": \"stack\", \"at\": null, \"start\": null, \"end\": null, \"lines\": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20], \"value\": \"checkout/app.py:72 in handle > checkout/app.py:136 in _checkout > checkout/pricing.py:11 in price_cart > checkout/pricing.py:15 in apply_promo\", \"low\": null, \"high\": null, \"count\": null, \"seconds\": null, \"note\": \"every failing stack ends in the same line, pricing.py:15 apply_promo\"}, {\"kind\": \"all\", \"source\": \"l1\", \"column\": \"version\", \"at\": null, \"start\": null, \"end\": null, \"lines\": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20], \"value\": \"1.43.0\", \"low\": null, \"high\": null, \"count\": null, \"seconds\": null, \"note\": \"every failure is on the new release\"}, {\"kind\": \"all\", \"source\": \"l1\", \"column\": \"has_promo\", \"at\": null, \"start\": null, \"end\": null, \"lines\": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20], \"value\": \"false\", \"low\": null, \"high\": null, \"count\": null, \"seconds\": null, \"note\": \"every failing request had no promo code, so the promo is None path\"}, {\"kind\": \"count\", \"source\": \"l2\", \"column\": \"has_promo\", \"at\": null, \"start\": \"01:50:05\", \"end\": \"01:50:31\", \"lines\": null, \"value\": \"true\", \"low\": null, \"high\": null, \"count\": 21, \"seconds\": null, \"note\": \"every successful POST /checkout on 1.43.0 carried a promo; no successes had has_promo false\"}, {\"kind\": \"count\", \"source\": \"l2\", \"column\": \"status\", \"at\": null, \"start\": \"01:50:05\", \"end\": \"01:50:31\", \"lines\": null, \"value\": \"500\", \"low\": null, \"high\": null, \"count\": 19, \"seconds\": null, \"note\": \"500s in the 26 s window, each with has_promo false, pricing stage with no pool or db fields\"}, {\"kind\": \"value\", \"source\": \"d1\", \"column\": \"kind\", \"at\": \"2026-11-30T23:22:54.261Z\", \"start\": null, \"end\": null, \"lines\": null, \"value\": \"config\", \"low\": null, \"high\": null, \"count\": null, \"seconds\": null, \"note\": \"LOG_SAMPLE_RATE 0.1->0.25 is about 2.5 h before onset and touches logging only, not pricing; not the cause\"}, {\"kind\": \"value\", \"source\": \"d1\", \"column\": \"version\", \"at\": \"2026-11-26T18:35:50.391Z\", \"start\": null, \"end\": null, \"lines\": null, \"value\": \"1.43.0\", \"low\": null, \"high\": null, \"count\": null, \"seconds\": null, \"note\": \"earlier 1.43.0 deploy, rolled back on 11-26; that is not the onset here, and the current failures start only with the 01:49:26 deploy\"}], \"inferences\": [{\"claim\": \"The 1.43.0 change removed the None guard in apply_promo, so checkouts with no promo fail with TypeError while promo checkouts succeed.\", \"rests_on\": [\"e1\", \"e8\", \"e9\", \"e10\"]}, {\"claim\": \"The fault is in checkout-api's own code, not in a dependency: the failures are raised in local pricing code before any database or payments call.\", \"rests_on\": [\"e7\", \"e8\", \"e5\", \"e6\"]}, {\"claim\": \"The payments-api, pool, and database explanations are ruled out: their metrics stayed flat while only the pricing step failed.\", \"rests_on\": [\"e4\", \"e5\", \"e6\", \"e7\"]}, {\"claim\": \"The config change to LOG_SAMPLE_RATE on 11-30 is not the cause; it does not act on pricing and the errors began only after the 1.43.0 deploy.\", \"rests_on\": [\"e11\"]}], \"not_checked\": [\"Whether the earlier 1.43.0 deploys (11-17, 11-26) also produced these 500s; the 1.43.0 metrics for those windows were not read.\", \"The 01:49:20 metric bucket starts 6 s before the 01:49:26 deploy record; the clocks or the record's timestamp were not reconciled.\", \"The current 1.43.0 deployment was not checked for whether the 1.42.0 rollback is safe or whether other 1.43.0 changes exist beyond pricing.py.\", \"Traffic mix (share of checkouts with no promo) was not measured directly; the error share is inferred from the err% readings.\"], \"affected_component\": \"checkout-api, release 1.43.0, checkout/pricing.py apply_promo\", \"fault_location\": \"this_service\", \"runbook_cited\": \"bad-deploy.md\", \"remediation\": {\"source\": \"c1\", \"file_path\": \"checkout/pricing.py\", \"edits\": [{\"old\": \"def apply_promo(subtotal_cents: int, promo: Mapping[str, Any] | None) -> int:\\n    return subtotal_cents - subtotal_cents * promo[\\\"percent_off\\\"] // 100\", \"new\": \"def apply_promo(subtotal_cents: int, promo: Mapping[str, Any] | None) -> int:\\n    if promo is None:\\n        return subtotal_cents\\n    return subtotal_cents - subtotal_cents * promo[\\\"percent_off\\\"] // 100\"}], \"rationale\": \"Restores the None guard that 1.42.0 had, so checkouts without a promo return the subtotal instead of indexing None. Rolling back to 1.42.0 is the faster mitigation while this is reviewed.\", \"version\": \"1.43.0\", \"file_sha256\": \"31fa6c62c375a34824aba620e9072b5a9a591865deb27beb4732b8a70183184d\", \"diff\": \"--- a/services/checkout-api/checkout/pricing.py\\n+++ b/services/checkout-api/checkout/pricing.py\\n@@ -12,4 +12,6 @@\\n \\n \\n def apply_promo(subtotal_cents: int, promo: Mapping[str, Any] | None) -> int:\\n+    if promo is None:\\n+        return subtotal_cents\\n     return subtotal_cents - subtotal_cents * promo[\\\"percent_off\\\"] // 100\\n\"}, \"halted_by\": null, \"running_version\": \"1.43.0\"}"
+   },
+   "incident": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "input_tokens": {
+    "N": "83152"
+   },
+   "invoked_at": {
+    "S": "2026-12-01T01:49:55.613Z"
+   },
+   "model_calls": {
+    "N": "4"
+   },
+   "opened_at": {
+    "S": "2026-12-01T01:49:54.322Z"
+   },
+   "opened_by": {
+    "S": "sentinelops-checkout-errors"
+   },
+   "pk": {
+    "S": "checkout-api"
+   },
+   "remediation": {
+    "M": {
+     "checks": {
+      "S": "success"
+     },
+     "commented": {
+      "BOOL": true
+     },
+     "finished_at": {
+      "S": "2026-12-01T01:51:58Z"
+     },
+     "pr": {
+      "S": "commented"
+     },
+     "pr_number": {
+      "N": "2"
+     },
+     "pr_url": {
+      "S": "https://github.com/BigMuscleSmoe/sentinelops/pull/2"
+     },
+     "pushed": {
+      "BOOL": false
+     },
+     "status": {
+      "S": "ready"
+     }
+    }
+   },
+   "seconds": {
+    "N": "51.4"
+   },
+   "sk": {
+    "S": "incident#checkout-api-20261201T014954Z"
+   },
+   "status": {
+    "S": "done"
+   },
+   "tool_calls": {
+    "L": [
+     {
+      "S": "get_metrics"
+     },
+     {
+      "S": "get_recent_logs"
+     },
+     {
+      "S": "get_deploy_history"
+     },
+     {
+      "S": "search_runbooks"
+     },
+     {
+      "S": "read_repo_file"
+     },
+     {
+      "S": "read_repo_file"
+     },
+     {
+      "S": "get_recent_logs"
+     }
+    ]
+   }
+  },
+  {
+   "alarm": {
+    "S": "sentinelops-checkout-errors"
+   },
+   "at": {
+    "S": "2026-12-01T01:49:54.322Z"
+   },
+   "incident": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "pk": {
+    "S": "checkout-api"
+   },
+   "sk": {
+    "S": "change#2026-12-01T01:49:54.322Z#sentinelops-checkout-errors"
+   },
+   "state": {
+    "S": "ALARM"
+   },
+   "verdict": {
+    "S": "new"
+   }
+  },
+  {
+   "alarm": {
+    "S": "sentinelops-checkout-errors"
+   },
+   "at": {
+    "S": "2026-12-01T01:56:14.321Z"
+   },
+   "incident": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "pk": {
+    "S": "checkout-api"
+   },
+   "sk": {
+    "S": "change#2026-12-01T01:56:14.321Z#sentinelops-checkout-errors"
+   },
+   "state": {
+    "S": "OK"
+   },
+   "verdict": {
+    "S": "ok"
+   }
+  },
+  {
+   "cost_usd": {
+    "N": "0.007388"
+   },
+   "hypothesis": {
+    "S": "{\"root_cause\": \"Deploy 1.43.0 (\\\"Simplify promo pricing\\\") went out at 22:28:29.583. Its apply_promo code in checkout/pricing.py:15 raises TypeError ('NoneType' object is not subscriptable) on every checkout request that has no promo, returning HTTP 500. Requests with a promo still succeed, so the error rate is the share of no-promo traffic, about 11-17% per 10 s period, which crosses the 5% threshold.\", \"confidence\": 0.93, \"evidence\": [{\"kind\": \"value\", \"source\": \"d1\", \"column\": \"version\", \"at\": \"2026-11-14T22:28:29.583Z\", \"start\": null, \"end\": null, \"lines\": null, \"value\": \"1.43.0\", \"low\": null, \"high\": null, \"count\": null, \"seconds\": null, \"note\": \"the only deploy in the window just before the errors; commit 9c41e7b 'Simplify promo pricing'\"}, {\"kind\": \"range\", \"source\": \"m1\", \"column\": \"err%\", \"at\": null, \"start\": \"22:14:10\", \"end\": \"22:28:20\", \"lines\": null, \"value\": null, \"low\": 0.0, \"high\": 0.0, \"count\": null, \"seconds\": null, \"note\": \"error rate 0.0 in every row before onset\"}, {\"kind\": \"value\", \"source\": \"m1\", \"column\": \"err%\", \"at\": \"22:28:30\", \"start\": null, \"end\": null, \"lines\": null, \"value\": \"14.3\", \"low\": null, \"high\": null, \"count\": null, \"seconds\": null, \"note\": \"error rate jumps from 0.0 to 14.3 in the first row after the deploy\"}, {\"kind\": \"range\", \"source\": \"m1\", \"column\": \"err%\", \"at\": null, \"start\": \"22:28:30\", \"end\": \"22:29:10\", \"lines\": null, \"value\": null, \"low\": 11.1, \"high\": 17.1, \"count\": null, \"seconds\": null, \"note\": \"error rate stays 11-17% through the incident\"}, {\"kind\": \"all\", \"source\": \"l1\", \"column\": \"error_type\", \"at\": null, \"start\": null, \"end\": null, \"lines\": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], \"value\": \"TypeError\", \"low\": null, \"high\": null, \"count\": null, \"seconds\": null, \"note\": \"all 30 failing lines are the same TypeError, raised at checkout/pricing.py:15 in apply_promo, version 1.43.0\"}, {\"kind\": \"count\", \"source\": \"l1\", \"column\": \"has_promo\", \"at\": null, \"start\": null, \"end\": null, \"lines\": null, \"value\": \"false\", \"low\": null, \"high\": null, \"count\": 30, \"seconds\": null, \"note\": \"every failing line has has_promo false\"}, {\"kind\": \"count\", \"source\": \"l2\", \"column\": \"has_promo\", \"at\": null, \"start\": null, \"end\": null, \"lines\": [5, 9, 12, 21, 22, 27, 29, 30, 31, 32, 36], \"value\": \"true\", \"low\": null, \"high\": null, \"count\": 11, \"seconds\": null, \"note\": \"every successful 200 shown has has_promo true; no successful no-promo request appears\"}, {\"kind\": \"value\", \"source\": \"l2\", \"column\": \"dependency\", \"at\": \"2026-11-14T22:29:03.490Z\", \"start\": null, \"end\": null, \"lines\": [9], \"value\": \"payments-api\", \"low\": null, \"high\": null, \"count\": null, \"seconds\": null, \"note\": \"successful requests show payments-api upstream_latency_ms 46-170 and upstream_timeout 0, so payments-api is healthy\"}, {\"kind\": \"range\", \"source\": \"m1\", \"column\": \"payments_p99_ms\", \"at\": null, \"start\": \"22:28:30\", \"end\": \"22:29:10\", \"lines\": null, \"value\": null, \"low\": 56.3, \"high\": 211.0, \"count\": null, \"seconds\": null, \"note\": \"payments latency in the same range as before the incident, and payments_timeouts stays 0\"}, {\"kind\": \"range\", \"source\": \"m1\", \"column\": \"pool_wait_p99_ms\", \"at\": null, \"start\": \"22:28:30\", \"end\": \"22:29:10\", \"lines\": null, \"value\": null, \"low\": 0.4, \"high\": 0.5, \"count\": null, \"seconds\": null, \"note\": \"pool wait unchanged, so the database pool is not the cause\"}, {\"kind\": \"range\", \"source\": \"m1\", \"column\": \"db_query_p50_ms\", \"at\": null, \"start\": \"22:28:30\", \"end\": \"22:29:10\", \"lines\": null, \"value\": null, \"low\": 48.0, \"high\": 58.0, \"count\": null, \"seconds\": null, \"note\": \"database query time unchanged\"}, {\"kind\": \"value\", \"source\": \"d1\", \"column\": \"CART_TTL_HOURS\", \"at\": \"2026-11-12T16:19:56.354Z\", \"start\": null, \"end\": null, \"lines\": null, \"value\": \"24->48\", \"low\": null, \"high\": null, \"count\": null, \"seconds\": null, \"note\": \"config change two days earlier; not related to a TypeError in promo pricing at onset\"}, {\"kind\": \"value\", \"source\": \"d1\", \"column\": \"LOG_SAMPLE_RATE\", \"at\": \"2026-11-14T17:46:01.248Z\", \"start\": null, \"end\": null, \"lines\": null, \"value\": \"0.1->0.25\", \"low\": null, \"high\": null, \"count\": null, \"seconds\": null, \"note\": \"debug log sampling change about 5 hours before onset, on 1.42.0; it does not produce a TypeError and error rate was 0.0 until 22:28:30\"}, {\"kind\": \"value\", \"source\": \"d1\", \"column\": \"version\", \"at\": \"2026-11-13T02:57:16.990Z\", \"start\": null, \"end\": null, \"lines\": null, \"value\": \"1.43.0\", \"low\": null, \"high\": null, \"count\": null, \"seconds\": null, \"note\": \"earlier 1.43.0 deploy, rolled back the same day; it is not the current incident deploy, and this alarm starts only at 22:28:30 on the latest deploy\"}], \"inferences\": [{\"claim\": \"The 1.43.0 deploy at 22:28:29.583 introduced a bug in apply_promo that crashes when a cart has no promo; the timing matches the 22:28:30 onset to the second.\", \"rests_on\": [\"e1\", \"e2\", \"e3\", \"e5\"]}, {\"claim\": \"The failing requests are the no-promo requests, and the successful requests are the promo ones, so the error rate reflects the no-promo share of traffic rather than a general outage.\", \"rests_on\": [\"e6\", \"e7\"]}, {\"claim\": \"payments-api and the database pool are not the cause: the checkout failures happen before any upstream call, and their metrics are flat during the incident.\", \"rests_on\": [\"e8\", \"e9\", \"e10\", \"e11\"]}], \"not_checked\": [\"Why the request rate rose from about 2 per 10 s to 40-80 per 10 s starting at 22:28:30; this may be a traffic surge or client retries and is not explained here.\", \"The 1.43.0 code diff itself; the stack points to checkout/pricing.py:15 but I did not read the source.\", \"The number of no-promo requests on 1.42.0 before the deploy; the metrics window covers only the 15 minutes before the alarm.\", \"Whether earlier 1.43.0 rollbacks on 11-12 and 11-13 hit the same failure; the logs for those periods were not searched.\", \"The 45 total error lines found in the window; only the newest 30 were shown.\"], \"affected_component\": \"checkout-api (apply_promo in checkout/pricing.py, version 1.43.0)\", \"fault_location\": \"this_service\", \"runbook_cited\": null, \"halted_by\": null}"
+   },
+   "incident": {
+    "S": "checkout-api-20261114T222905Z"
+   },
+   "input_tokens": {
+    "N": "54237"
+   },
+   "invoked_at": {
+    "S": "2026-11-14T22:29:06.354Z"
+   },
+   "model_calls": {
+    "N": "3"
+   },
+   "opened_at": {
+    "S": "2026-11-14T22:29:05.007Z"
+   },
+   "opened_by": {
+    "S": "sentinelops-checkout-errors"
+   },
+   "pk": {
+    "S": "checkout-api"
+   },
+   "remediation": {
+    "M": {
+     "finished_at": {
+      "S": "2026-11-26T18:23:44Z"
+     },
+     "status": {
+      "S": "no_pr"
+     }
+    }
+   },
+   "seconds": {
+    "N": "31.7"
+   },
+   "sk": {
+    "S": "incident#checkout-api-20261114T222905Z"
+   },
+   "status": {
+    "S": "done"
+   },
+   "tool_calls": {
+    "L": [
+     {
+      "S": "get_metrics"
+     },
+     {
+      "S": "get_recent_logs"
+     },
+     {
+      "S": "get_deploy_history"
+     },
+     {
+      "S": "get_recent_logs"
+     }
+    ]
+   }
+  },
+  {
+   "alarm": {
+    "S": "sentinelops-checkout-errors"
+   },
+   "at": {
+    "S": "2026-11-14T22:29:05.007Z"
+   },
+   "incident": {
+    "S": "checkout-api-20261114T222905Z"
+   },
+   "pk": {
+    "S": "checkout-api"
+   },
+   "sk": {
+    "S": "change#2026-11-14T22:29:05.007Z#sentinelops-checkout-errors"
+   },
+   "state": {
+    "S": "ALARM"
+   },
+   "verdict": {
+    "S": "new"
+   }
+  },
+  {
+   "alarm": {
+    "S": "sentinelops-checkout-errors"
+   },
+   "at": {
+    "S": "2026-11-14T22:30:25.008Z"
+   },
+   "incident": {
+    "S": "checkout-api-20261114T222905Z"
+   },
+   "pk": {
+    "S": "checkout-api"
+   },
+   "sk": {
+    "S": "change#2026-11-14T22:30:25.008Z#sentinelops-checkout-errors"
+   },
+   "state": {
+    "S": "OK"
+   },
+   "verdict": {
+    "S": "ok"
+   }
+  }
+ ],
+ "trace": [
+  {
+   "at": {
+    "S": "2026-11-26T18:36:25.594Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"run_started\",\"alarm\":\"errors\"}"
+   },
+   "kind": {
+    "S": "run_started"
+   },
+   "pk": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "sk": {
+    "S": "agent#0001"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-11-26T18:36:38.769Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"model_call\",\"n\":1,\"input_tokens\":7797,\"output_tokens\":197,\"cost_usd\":0.000878}"
+   },
+   "kind": {
+    "S": "model_call"
+   },
+   "pk": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "sk": {
+    "S": "agent#0002"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-11-26T18:36:38.770Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"tool_call\",\"call\":\"t1\",\"tool\":\"get_metrics\",\"args\":{\"minutes\":15,\"period_seconds\":10}}"
+   },
+   "kind": {
+    "S": "tool_call"
+   },
+   "pk": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "sk": {
+    "S": "agent#0003"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-11-26T18:36:43.312Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"tool_result\",\"call\":\"t1\",\"source\":\"m1\",\"chars\":13025,\"text\":\"checkout-api metrics, 10 s periods, 18:21:40 to 18:36:42 UTC, oldest first. Each row starts at its time. err% is the share of requests that failed; a timeout to payments-api counts under payments_timeouts, not err%.\\ntime       req  err%  p50_ms  p99_ms  pool_wait_p99_ms  pool_active_max  concurrent_max  db_query_p50_ms  payments_p99_ms  payments_timeouts\\n18:21:40     2   0.0    64.6    65.7               0.3                1               1             60.2                -                  -\\n18:21:50     1   0.0    79.8    79.8               0.0                1               1             75.4                -                  -\\n18:22:00     2   0.0    49.8     126               0.2                1               1             45.3                -                  -\\n18:22:10     3   0.0    55.6    58.0               0.0                1               1             50.8                -                  -\\n18:22:20     2   0.0    49.8    79.0               0.4                1               1             45.3                -                  -\\n18:22:30     2   0.0    88.2     290               0.0                1               1             88.2             60.4                  0\\n18:22:40     2   0.0    25.5    57.9               0.5                1               1             21.1                -                  -\\n18:22:50     1   0.0    52.2    52.2               0.0                1               1             48.2                -                  -\\n18:23:00     2   0.0    41.1    60.7               0.0                1               1             37.4                -                  -\\n18:23:10     3   0.0    57.4    62.1               0.2                1               1             52.2                -                  -\\n18:23:20     2   0.0    60.2    95.0               0.2                1               1             49.8                -                  -\\n18:23:30     2   0.0    37.4    51.7               0.5                1               1             34.0                -                  -\\n18:23:40     2   0.0    72.9     323               0.4                1               1             66.3              128                  0\\n18:23:50     1   0.0    54.5    54.5               0.3                1               1             50.3                -                  -\\n18:24:00     2   0.0     277     518               0.5                1               1              208             58.1                  0\\n18:24:10     2   0.0    54.8     116               0.3                1               1             49.8                -                  -\\n18:24:20     3   0.0    76.4     327               0.3                1               1             69.5              118                  0\\n18:24:30     2   0.0    34.0    57.3               0.4                1               1             25.5                -                  -\\n18:24:40     2   0.0    37.4     413               0.3                1               1             34.0              180                  0\\n18:24:50     1   0.0    77.8    77.8               0.0                1               1             72.9                -                  -\\n18:25:00     2   0.0    54.8    57.4               0.4                1               1             49.8                -                  -\\n18:25:10     2   0.0    66.3     317               0.2                1               1             60.2             51.6                  0\\n18:25:20     3   0.0    63.2    91.8               0.4                1               1             63.2                -                  -\\n18:25:30     2   0.0    45.3     339               0.5                1               1             41.1             61.9                  0\\n18:25:40     2   0.0    60.2    79.7               0.1                1               1             54.8                -                  -\\n18:25:50     1   0.0     322     322               0.5                1               1              257             5\",\"truncated\":true,\"error\":false}"
+   },
+   "kind": {
+    "S": "tool_result"
+   },
+   "pk": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "sk": {
+    "S": "agent#0004"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-11-26T18:36:43.313Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"tool_call\",\"call\":\"t2\",\"tool\":\"get_recent_logs\",\"args\":{\"minutes\":15,\"limit\":20}}"
+   },
+   "kind": {
+    "S": "tool_call"
+   },
+   "pk": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "sk": {
+    "S": "agent#0005"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-11-26T18:36:46.884Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"tool_result\",\"call\":\"t2\",\"source\":\"l1\",\"chars\":11441,\"text\":\"20 checkout-api error lines, oldest first, newest 7 s old. Searched 18:36:16 to 18:36:46 UTC. Only the newest 20 of 28 found are shown.\\nLogs can trail the metrics by minutes under load; recent lines may be missing.\\n[1] {\\\"timestamp\\\":\\\"2026-11-26T18:36:22.359Z\\\",\\\"level\\\":\\\"ERROR\\\",\\\"message\\\":\\\"TypeError: 'NoneType' object is not subscriptable\\\",\\\"service\\\":\\\"checkout-api\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"request_id\\\":\\\"1465c711-f701-4eb6-9f89-3b3f46af86e2\\\",\\\"route\\\":\\\"POST /checkout\\\",\\\"status\\\":500,\\\"latency_ms\\\":0.1,\\\"error\\\":1,\\\"has_promo\\\":false,\\\"error_type\\\":\\\"TypeError\\\",\\\"error_message\\\":\\\"'NoneType' object is not subscriptable\\\",\\\"stack\\\":[\\\"checkout/app.py:72 in handle\\\",\\\"checkout/app.py:136 in _checkout\\\",\\\"checkout/pricing.py:11 in price_cart\\\",\\\"checkout/pricing.py:15 in apply_promo\\\"],\\\"cold_start\\\":false}\\n[2] {\\\"timestamp\\\":\\\"2026-11-26T18:36:22.639Z\\\",\\\"level\\\":\\\"ERROR\\\",\\\"message\\\":\\\"TypeError: 'NoneType' object is not subscriptable\\\",\\\"service\\\":\\\"checkout-api\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"request_id\\\":\\\"03bf61f6-dc06-4681-9cde-34900f488042\\\",\\\"route\\\":\\\"POST /checkout\\\",\\\"status\\\":500,\\\"latency_ms\\\":0.2,\\\"error\\\":1,\\\"has_promo\\\":false,\\\"error_type\\\":\\\"TypeError\\\",\\\"error_message\\\":\\\"'NoneType' object is not subscriptable\\\",\\\"stack\\\":[\\\"checkout/app.py:72 in handle\\\",\\\"checkout/app.py:136 in _checkout\\\",\\\"checkout/pricing.py:11 in price_cart\\\",\\\"checkout/pricing.py:15 in apply_promo\\\"],\\\"cold_start\\\":false}\\n[3] {\\\"timestamp\\\":\\\"2026-11-26T18:36:22.674Z\\\",\\\"level\\\":\\\"ERROR\\\",\\\"message\\\":\\\"TypeError: 'NoneType' object is not subscriptable\\\",\\\"service\\\":\\\"checkout-api\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"request_id\\\":\\\"0faf43b2-b646-47ee-9c9b-642551f87d93\\\",\\\"route\\\":\\\"POST /checkout\\\",\\\"status\\\":500,\\\"latency_ms\\\":0.2,\\\"error\\\":1,\\\"has_promo\\\":false,\\\"error_type\\\":\\\"TypeError\\\",\\\"error_message\\\":\\\"'NoneType' object is not subscriptable\\\",\\\"stack\\\":[\\\"checkout/app.py:72 in handle\\\",\\\"checkout/app.py:136 in _checkout\\\",\\\"checkout/pricing.py:11 in price_cart\\\",\\\"checkout/pricing.py:15 in apply_promo\\\"],\\\"cold_start\\\":false}\\n[4] {\\\"timestamp\\\":\\\"2026-11-26T18:36:26.938Z\\\",\\\"level\\\":\\\"ERROR\\\",\\\"message\\\":\\\"TypeError: 'NoneType' object is not subscriptable\\\",\\\"service\\\":\\\"checkout-api\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"request_id\\\":\\\"69adc03f-1ec6-4a30-9008-39ab2587dee2\\\",\\\"route\\\":\\\"POST /checkout\\\",\\\"status\\\":500,\\\"latency_ms\\\":0.2,\\\"error\\\":1,\\\"has_promo\\\":false,\\\"error_type\\\":\\\"TypeError\\\",\\\"error_message\\\":\\\"'NoneType' object is not subscriptable\\\",\\\"stack\\\":[\\\"checkout/app.py:72 in handle\\\",\\\"checkout/app.py:136 in _checkout\\\",\\\"checkout/pricing.py:11 in price_cart\\\",\\\"checkout/pricing.py:15 in apply_promo\\\"],\\\"cold_start\\\":false}\\n[5] {\\\"timestamp\\\":\\\"2026-11-26T18:36:28.384Z\\\",\\\"level\\\":\\\"ERROR\\\",\\\"message\\\":\\\"TypeError: 'NoneType' object is not subscriptable\\\",\\\"service\\\":\\\"checkout-api\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"request_id\\\":\\\"49e092b6-be01-41b5-b014-88ffdc74f503\\\",\\\"route\\\":\\\"POST /checkout\\\",\\\"status\\\":500,\\\"latency_ms\\\":0.2,\\\"error\\\":1,\\\"has_promo\\\":false,\\\"error_type\\\":\\\"TypeError\\\",\\\"error_message\\\":\\\"'NoneType' object is not subscriptable\\\",\\\"stack\\\":[\\\"checkout/app.py:72 in handle\\\",\\\"checkout/app.py:136 in _checkout\\\",\\\"checkout/pricing.py:11 in price_cart\\\",\\\"checkout/pricing.py:15 in apply_promo\\\"],\\\"cold_start\\\":false}\\n[6] {\\\"timestamp\\\":\\\"2026-11-26T18:36:29.257Z\\\",\\\"level\\\":\\\"ERROR\\\",\\\"message\\\":\\\"TypeError: 'NoneType' object is not subscriptable\\\",\\\"service\\\":\\\"checkout-api\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"request_id\\\":\\\"44f6785f-2255-400d-877e-60ef4f586cb0\\\",\\\"route\\\":\\\"POST /checkout\\\",\\\"status\\\":500,\\\"latency_ms\\\":0.1,\\\"error\\\":1,\\\"has_promo\\\":false,\\\"error_type\\\":\\\"TypeError\\\",\\\"error_message\\\":\\\"'NoneType' object is not subscriptable\\\",\\\"stack\\\":[\\\"checkout/app.py:72 in handle\\\",\\\"checkout/app.py:136 in _checkout\\\",\\\"checkout/pricing.py:11 in price_cart\\\",\\\"checkout/pricing.py:15 in apply_promo\\\"],\\\"cold_start\\\":false}\\n[7] {\\\"timestamp\\\":\\\"2026-11-26T18:36:29.406Z\\\",\\\"level\\\":\\\"ERROR\\\",\\\"message\\\":\\\"TypeError: 'NoneType' object is not subscriptable\\\",\\\"service\\\":\\\"checkout-api\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"request_id\\\":\\\"368f5395-6d32-4088-b9d5-ca8d9bb5758a\\\",\\\"route\\\":\\\"POST /checkout\\\",\\\"status\\\":500,\\\"latency_ms\\\":0.2,\\\"error\\\":1,\\\"has_promo\\\":false,\\\"error_type\\\":\\\"TypeError\\\",\\\"error_message\\\":\\\"'NoneType' object is not subscriptable\\\",\\\"stack\\\":[\\\"checkout/app.py:72 in handle\\\",\\\"checkout/app.\",\"truncated\":true,\"error\":false}"
+   },
+   "kind": {
+    "S": "tool_result"
+   },
+   "pk": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "sk": {
+    "S": "agent#0006"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-11-26T18:36:46.885Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"tool_call\",\"call\":\"t3\",\"tool\":\"get_deploy_history\",\"args\":{\"limit\":5}}"
+   },
+   "kind": {
+    "S": "tool_call"
+   },
+   "pk": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "sk": {
+    "S": "agent#0007"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-11-26T18:36:47.885Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"tool_result\",\"call\":\"t3\",\"source\":\"d1\",\"chars\":1247,\"text\":\"The 5 most recent deploys and config changes to checkout-api up to 2026-11-26T18:36:50.003Z, newest first.\\nOlder records exist; ask for a larger limit (at most 20).\\n{\\\"ts\\\":\\\"2026-11-26T18:35:50.391Z\\\",\\\"kind\\\":\\\"deploy\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"commit\\\":\\\"9c41e7b\\\",\\\"author\\\":\\\"tomas\\\",\\\"message\\\":\\\"Simplify promo pricing\\\",\\\"changes\\\":[{\\\"key\\\":\\\"version\\\",\\\"old\\\":\\\"1.42.0\\\",\\\"new\\\":\\\"1.43.0\\\"}]}\\n{\\\"ts\\\":\\\"2026-11-26T14:34:19.493Z\\\",\\\"kind\\\":\\\"config\\\",\\\"version\\\":\\\"1.42.0\\\",\\\"commit\\\":\\\"3f8a2d1\\\",\\\"author\\\":\\\"ken\\\",\\\"message\\\":\\\"Keep abandoned carts for two days\\\",\\\"changes\\\":[{\\\"key\\\":\\\"CART_TTL_HOURS\\\",\\\"old\\\":\\\"24\\\",\\\"new\\\":\\\"48\\\"}]}\\n{\\\"ts\\\":\\\"2026-11-17T05:57:43.000Z\\\",\\\"kind\\\":\\\"deploy\\\",\\\"version\\\":\\\"1.42.0\\\",\\\"commit\\\":\\\"3f8a2d1\\\",\\\"author\\\":\\\"oncall\\\",\\\"message\\\":\\\"Roll back to 1.42.0\\\",\\\"changes\\\":[{\\\"key\\\":\\\"version\\\",\\\"old\\\":\\\"1.43.0\\\",\\\"new\\\":\\\"1.42.0\\\"}]}\\n{\\\"ts\\\":\\\"2026-11-17T05:51:12.756Z\\\",\\\"kind\\\":\\\"deploy\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"commit\\\":\\\"9c41e7b\\\",\\\"author\\\":\\\"tomas\\\",\\\"message\\\":\\\"Simplify promo pricing\\\",\\\"changes\\\":[{\\\"key\\\":\\\"version\\\",\\\"old\\\":\\\"1.42.0\\\",\\\"new\\\":\\\"1.43.0\\\"}]}\\n{\\\"ts\\\":\\\"2026-11-17T04:26:26.186Z\\\",\\\"kind\\\":\\\"config\\\",\\\"version\\\":\\\"1.42.0\\\",\\\"commit\\\":\\\"3f8a2d1\\\",\\\"author\\\":\\\"maya\\\",\\\"message\\\":\\\"Turn on product recommendations\\\",\\\"changes\\\":[{\\\"key\\\":\\\"RECOMMENDATIONS_ENABLED\\\",\\\"old\\\":\\\"false\\\",\\\"new\\\":\\\"true\\\"}]}\\n[budget: 12 steps, 192k tokens, $0.099, 280s remaining]\",\"truncated\":false,\"error\":false}"
+   },
+   "kind": {
+    "S": "tool_result"
+   },
+   "pk": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "sk": {
+    "S": "agent#0008"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-11-26T18:36:53.217Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"model_call\",\"n\":2,\"input_tokens\":17462,\"output_tokens\":467,\"cost_usd\":0.00198}"
+   },
+   "kind": {
+    "S": "model_call"
+   },
+   "pk": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "sk": {
+    "S": "agent#0009"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-11-26T18:36:53.217Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"thinking\",\"text\":\"The deploy of 1.43.0 at 18:35:50 lines up with when the errors began, and the failure is at pricing.py line 15 in apply_promo. I'll pull pricing.py at both 1.43.0 and 1.42.0 to compare, and search the runbook at the same time.\"}"
+   },
+   "kind": {
+    "S": "thinking"
+   },
+   "pk": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "sk": {
+    "S": "agent#0010"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-11-26T18:36:53.217Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"said\",\"text\":\"The error rate jumped at 18:35:50, the same second as the 1.43.0 deploy, and every failure is the same TypeError in `apply_promo`. I'll check the runbooks and the pricing code at both versions.\"}"
+   },
+   "kind": {
+    "S": "said"
+   },
+   "pk": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "sk": {
+    "S": "agent#0011"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-11-26T18:36:53.218Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"tool_call\",\"call\":\"t4\",\"tool\":\"search_runbooks\",\"args\":{\"query\":\"checkout-api 500 errors started right after deploy 1.43.0; TypeError NoneType not subscriptable in apply_promo on POST /checkout; error rate jumped to ~15% while latency p50 and pool wait stayed flat,\"}}"
+   },
+   "kind": {
+    "S": "tool_call"
+   },
+   "pk": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "sk": {
+    "S": "agent#0012"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-11-26T18:36:57.310Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"tool_result\",\"call\":\"t4\",\"source\":\"r1\",\"chars\":10681,\"text\":\"The 2 runbooks closest to the query, in full: Symptoms, What this is not, Diagnosis. The rest are listed after them, by name only.\\n\\n=== downstream-timeout.md: payments-api timeouts (a slow downstream) ===\\n\\n## Symptoms\\n\\ncheckout-api calls payments-api once per checkout, after the order is written, and waits at most `PAYMENTS_TIMEOUT_MS` (2000 ms). When payments-api slows down, checkouts slow down with it, and the slowest become 504s. The fault is in the dependency, not in this service: nothing in checkout-api changes, and its deploy history shows no change that acts on the payments call.\\n\\n**The latency alarm fires; the error and pool-wait alarms stay OK**\\n\\n- p99 latency over all routes passes the 1.5 s threshold soon after the slowdown begins and stays above it. Checkouts are a minority of requests, but their tail is the payments call, and it sets the p99\\n- p99 above 2 s, checkout only: `POST /checkout` p99 sits just above the 2000 ms timeout. Other routes stay fast: `GET /products/{id}` and `POST /cart/items` never call payments-api\\n- Payments p99 near the timeout: `payments_p99_ms` rises from its usual level to about the timeout, since a timed-out call is recorded at the timeout. The typical call (the request lines' `upstream_latency_ms`) slows well past its usual level, though most calls still finish inside the timeout\\n- A few timeouts a minute: `payments_timeouts` stays above 0 under load, a small share of checkouts, not all of them\\n- `concurrent_max` climbs under load, since each checkout holds its request open for the call. The extra instances' cold starts can lift the other routes' p99 a little; their warm requests are unchanged\\n\\n**err% stays at 0.** A 504 is the upstream's failure, not this service's: its log line has `error: 0`, and it counts under `payments_timeouts`, never err%. A flat error rate does not rule this out.\\n\\n**Logs:** each timeout is a line with `status: 504`, `level: ERROR`, and `UpstreamTimeout: payments-api did not respond within 2000 ms`, with no stack, on the version already running, with and without a promo. Its `latency_ms` is just over the 2000 ms timeout. The failures-only log read returns these lines, and the message names the timeout in effect. On the slow checkouts that finish, `upstream_latency_ms` is most of `latency_ms`.\\n\\n**Throughout:** `pool_wait_p99_ms` stays near zero, `db_query_p50_ms` stays flat, and `pool_active_max` stays below `pool_max_size`. The order's connection goes back to the pool before the charge, so a slow payments-api holds no connection.\\n\\n## What this is not\\n\\nIf `pool_wait_p99_ms` rises with the latency, the time is spent waiting for a connection: that is pool exhaustion (see `db-pool-exhaustion.md`), not this.\\n\\nIf `db_query_p50_ms` rises with the latency, the time is in the database's queries, and every route slows, not only checkout (see `slow-database.md`).\\n\\nIf err% jumps, the failures are 500s with a stack, or a new version appears in the logs or the deploy history, check for a bad deploy (see `bad-deploy.md`). A slow payments-api produces no 500s.\\n\\nIf `payments_timeouts` rises while payments-api's typical call stays at its usual latency, the timeout itself may have been lowered. Check the deploy history for a change to `PAYMENTS_TIMEOUT_MS`, and read the timeout the 504 lines name. That change is in this service, and is fixed here.\\n\\n## Diagnosis\\n\\n1. Read the metrics. If `payments_p99_ms` and `payments_timeouts` rose at the onset while `pool_wait_p99_ms` and `db_query_p50_ms` stayed flat, the time is in payments-api.\\n2. Read the failing log lines. 504s with `UpstreamTimeout` naming payments-api, and no 500s, confirm it.\\n3. On the 504 lines, compare `upstream_latency_ms` with `upstream_timeout_ms`. `upstream_timeout_ms` is the limit in effect for that request, and a timed-out call's `upstream_latency_ms` sits at it: payments-api used the whole limit and never answered. If `upstream_timeout_ms` is below the configured `PAYMENTS_TIMEOUT_MS`, the timeout was lowered, a\",\"truncated\":true,\"error\":false}"
+   },
+   "kind": {
+    "S": "tool_result"
+   },
+   "pk": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "sk": {
+    "S": "agent#0013"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-11-26T18:36:57.311Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"tool_call\",\"call\":\"t5\",\"tool\":\"read_repo_file\",\"args\":{\"version\":\"1.43.0\",\"path\":\"checkout/pricing.py\"}}"
+   },
+   "kind": {
+    "S": "tool_call"
+   },
+   "pk": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "sk": {
+    "S": "agent#0014"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-11-26T18:36:59.751Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"tool_result\",\"call\":\"t5\",\"source\":\"c1\",\"chars\":686,\"text\":\"checkout/pricing.py at 1.43.0: 15 lines\\n     1\\t\\\"\\\"\\\"Order pricing.\\\"\\\"\\\"\\n     2\\t\\n     3\\tfrom collections.abc import Mapping\\n     4\\tfrom typing import Any\\n     5\\t\\n     6\\tfrom checkout.catalog import Product\\n     7\\t\\n     8\\t\\n     9\\tdef price_cart(items: list[tuple[Product, int]], promo: Mapping[str, Any] | None) -> int:\\n    10\\t    subtotal = sum(product.price_cents * quantity for product, quantity in items)\\n    11\\t    return apply_promo(subtotal, promo)\\n    12\\t\\n    13\\t\\n    14\\tdef apply_promo(subtotal_cents: int, promo: Mapping[str, Any] | None) -> int:\\n    15\\t    return subtotal_cents - subtotal_cents * promo[\\\"percent_off\\\"] // 100\\n[budget: 10 steps, 174k tokens, $0.097, 271s remaining]\",\"truncated\":false,\"error\":false}"
+   },
+   "kind": {
+    "S": "tool_result"
+   },
+   "pk": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "sk": {
+    "S": "agent#0015"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-11-26T18:36:59.752Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"tool_call\",\"call\":\"t6\",\"tool\":\"read_repo_file\",\"args\":{\"version\":\"1.42.0\",\"path\":\"checkout/pricing.py\"}}"
+   },
+   "kind": {
+    "S": "tool_call"
+   },
+   "pk": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "sk": {
+    "S": "agent#0016"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-11-26T18:37:02.192Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"tool_result\",\"call\":\"t6\",\"source\":\"c2\",\"chars\":751,\"text\":\"checkout/pricing.py at 1.42.0: 17 lines\\n     1\\t\\\"\\\"\\\"Order pricing.\\\"\\\"\\\"\\n     2\\t\\n     3\\tfrom collections.abc import Mapping\\n     4\\tfrom typing import Any\\n     5\\t\\n     6\\tfrom checkout.catalog import Product\\n     7\\t\\n     8\\t\\n     9\\tdef price_cart(items: list[tuple[Product, int]], promo: Mapping[str, Any] | None) -> int:\\n    10\\t    subtotal = sum(product.price_cents * quantity for product, quantity in items)\\n    11\\t    return apply_promo(subtotal, promo)\\n    12\\t\\n    13\\t\\n    14\\tdef apply_promo(subtotal_cents: int, promo: Mapping[str, Any] | None) -> int:\\n    15\\t    if promo is None:\\n    16\\t        return subtotal_cents\\n    17\\t    return subtotal_cents - subtotal_cents * promo[\\\"percent_off\\\"] // 100\\n[budget: 9 steps, 174k tokens, $0.097, 270s remaining]\",\"truncated\":false,\"error\":false}"
+   },
+   "kind": {
+    "S": "tool_result"
+   },
+   "pk": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "sk": {
+    "S": "agent#0017"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-11-26T18:37:03.479Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"model_call\",\"n\":3,\"input_tokens\":22366,\"output_tokens\":369,\"cost_usd\":0.002421}"
+   },
+   "kind": {
+    "S": "model_call"
+   },
+   "pk": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "sk": {
+    "S": "agent#0018"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-11-26T18:37:03.479Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"thinking\",\"text\":\"The 1.42.0 release had a None check that 1.43.0 dropped, and every failing line has has_promo set to false. I want to see whether successful 1.43.0 requests split on has_promo too, so I'll pull a sample of POST /checkout requests with errors_only off, limited to about 30, and also check whether the failure rate tracks the no-promo share. I'll also look at app.py line 72.\\n\\nI'm skipping the app.py check since the stack trace already agrees, and I'll make one more call.\"}"
+   },
+   "kind": {
+    "S": "thinking"
+   },
+   "pk": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "sk": {
+    "S": "agent#0019"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-11-26T18:37:03.479Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"said\",\"text\":\"The 1.42.0 version of `apply_promo` returns early when `promo is None`, and 1.43.0 removed that check. One more check: whether successful checkouts on 1.43.0 are the ones that carry a promo.\"}"
+   },
+   "kind": {
+    "S": "said"
+   },
+   "pk": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "sk": {
+    "S": "agent#0020"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-11-26T18:37:03.480Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"tool_call\",\"call\":\"t7\",\"tool\":\"get_recent_logs\",\"args\":{\"minutes\":2,\"errors_only\":false,\"route\":\"POST /checkout\",\"limit\":30}}"
+   },
+   "kind": {
+    "S": "tool_call"
+   },
+   "pk": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "sk": {
+    "S": "agent#0021"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-11-26T18:37:07.051Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"tool_result\",\"call\":\"t7\",\"source\":\"l2\",\"chars\":16671,\"text\":\"30 checkout-api request lines on POST /checkout, oldest first, newest 1 s old. Searched 18:36:33 to 18:37:03 UTC. Only the newest 30 of 43 found are shown.\\nLogs can trail the metrics by minutes under load; recent lines may be missing.\\n[1] {\\\"timestamp\\\":\\\"2026-11-26T18:36:42.290Z\\\",\\\"level\\\":\\\"ERROR\\\",\\\"message\\\":\\\"TypeError: 'NoneType' object is not subscriptable\\\",\\\"service\\\":\\\"checkout-api\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"request_id\\\":\\\"4f5ffe98-7caa-4a62-a270-28a71ec2869f\\\",\\\"route\\\":\\\"POST /checkout\\\",\\\"status\\\":500,\\\"latency_ms\\\":0.2,\\\"error\\\":1,\\\"has_promo\\\":false,\\\"error_type\\\":\\\"TypeError\\\",\\\"error_message\\\":\\\"'NoneType' object is not subscriptable\\\",\\\"stack\\\":[\\\"checkout/app.py:72 in handle\\\",\\\"checkout/app.py:136 in _checkout\\\",\\\"checkout/pricing.py:11 in price_cart\\\",\\\"checkout/pricing.py:15 in apply_promo\\\"],\\\"cold_start\\\":false}\\n[2] {\\\"timestamp\\\":\\\"2026-11-26T18:36:42.293Z\\\",\\\"level\\\":\\\"INFO\\\",\\\"message\\\":\\\"POST /checkout 200\\\",\\\"service\\\":\\\"checkout-api\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"request_id\\\":\\\"2ac03c1c-56f4-4053-9db8-fa2a7d652559\\\",\\\"route\\\":\\\"POST /checkout\\\",\\\"status\\\":200,\\\"latency_ms\\\":359.1,\\\"error\\\":0,\\\"has_promo\\\":true,\\\"pool_max_size\\\":20,\\\"pool_active_connections\\\":1,\\\"pool_wait_time_ms\\\":0.0,\\\"concurrent_requests\\\":1,\\\"db_query_ms\\\":288.1,\\\"dependency\\\":\\\"payments-api\\\",\\\"upstream_timeout_ms\\\":2000.0,\\\"upstream_timeout\\\":0,\\\"upstream_latency_ms\\\":66.8,\\\"cold_start\\\":false}\\n[3] {\\\"timestamp\\\":\\\"2026-11-26T18:36:42.950Z\\\",\\\"level\\\":\\\"ERROR\\\",\\\"message\\\":\\\"TypeError: 'NoneType' object is not subscriptable\\\",\\\"service\\\":\\\"checkout-api\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"request_id\\\":\\\"4b12e44a-ed7b-4c2f-a66d-a91dbefb4850\\\",\\\"route\\\":\\\"POST /checkout\\\",\\\"status\\\":500,\\\"latency_ms\\\":4.6,\\\"error\\\":1,\\\"has_promo\\\":false,\\\"error_type\\\":\\\"TypeError\\\",\\\"error_message\\\":\\\"'NoneType' object is not subscriptable\\\",\\\"stack\\\":[\\\"checkout/app.py:72 in handle\\\",\\\"checkout/app.py:136 in _checkout\\\",\\\"checkout/pricing.py:11 in price_cart\\\",\\\"checkout/pricing.py:15 in apply_promo\\\"],\\\"cold_start\\\":false}\\n[4] {\\\"timestamp\\\":\\\"2026-11-26T18:36:44.232Z\\\",\\\"level\\\":\\\"ERROR\\\",\\\"message\\\":\\\"TypeError: 'NoneType' object is not subscriptable\\\",\\\"service\\\":\\\"checkout-api\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"request_id\\\":\\\"49501580-e750-4425-af08-70ab7d2e78b7\\\",\\\"route\\\":\\\"POST /checkout\\\",\\\"status\\\":500,\\\"latency_ms\\\":4.3,\\\"error\\\":1,\\\"has_promo\\\":false,\\\"error_type\\\":\\\"TypeError\\\",\\\"error_message\\\":\\\"'NoneType' object is not subscriptable\\\",\\\"stack\\\":[\\\"checkout/app.py:72 in handle\\\",\\\"checkout/app.py:136 in _checkout\\\",\\\"checkout/pricing.py:11 in price_cart\\\",\\\"checkout/pricing.py:15 in apply_promo\\\"],\\\"cold_start\\\":false}\\n[5] {\\\"timestamp\\\":\\\"2026-11-26T18:36:45.309Z\\\",\\\"level\\\":\\\"ERROR\\\",\\\"message\\\":\\\"TypeError: 'NoneType' object is not subscriptable\\\",\\\"service\\\":\\\"checkout-api\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"request_id\\\":\\\"40c5a543-37fe-4c1d-8b51-348e93ebf019\\\",\\\"route\\\":\\\"POST /checkout\\\",\\\"status\\\":500,\\\"latency_ms\\\":0.1,\\\"error\\\":1,\\\"has_promo\\\":false,\\\"error_type\\\":\\\"TypeError\\\",\\\"error_message\\\":\\\"'NoneType' object is not subscriptable\\\",\\\"stack\\\":[\\\"checkout/app.py:72 in handle\\\",\\\"checkout/app.py:136 in _checkout\\\",\\\"checkout/pricing.py:11 in price_cart\\\",\\\"checkout/pricing.py:15 in apply_promo\\\"],\\\"cold_start\\\":false}\\n[6] {\\\"timestamp\\\":\\\"2026-11-26T18:36:48.454Z\\\",\\\"level\\\":\\\"ERROR\\\",\\\"message\\\":\\\"TypeError: 'NoneType' object is not subscriptable\\\",\\\"service\\\":\\\"checkout-api\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"request_id\\\":\\\"37c8a303-f741-495d-8395-77c88e602b31\\\",\\\"route\\\":\\\"POST /checkout\\\",\\\"status\\\":500,\\\"latency_ms\\\":3.8,\\\"error\\\":1,\\\"has_promo\\\":false,\\\"error_type\\\":\\\"TypeError\\\",\\\"error_message\\\":\\\"'NoneType' object is not subscriptable\\\",\\\"stack\\\":[\\\"checkout/app.py:72 in handle\\\",\\\"checkout/app.py:136 in _checkout\\\",\\\"checkout/pricing.py:11 in price_cart\\\",\\\"checkout/pricing.py:15 in apply_promo\\\"],\\\"cold_start\\\":false}\\n[7] {\\\"timestamp\\\":\\\"2026-11-26T18:36:49.407Z\\\",\\\"level\\\":\\\"ERROR\\\",\\\"message\\\":\\\"TypeError: 'NoneType' object is not subscriptable\\\",\\\"service\\\":\\\"checkout-api\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"request_id\\\":\\\"9842179e-f033-473f-9fd4-5e6413d0f054\\\",\\\"route\\\":\\\"POST /checkout\\\",\\\"status\\\":500,\\\"latency_ms\\\":0.1,\\\"error\\\":1,\\\"has_promo\\\":false,\\\"error_type\\\":\\\"TypeError\\\",\\\"error_message\\\":\\\"'NoneType' object is not subscriptable\\\",\\\"stack\\\":[\\\"checkout/app.py:72 in handle\\\",\\\"checkout/app.py:136 in _checkout\\\",\\\"checko\",\"truncated\":true,\"error\":false}"
+   },
+   "kind": {
+    "S": "tool_result"
+   },
+   "pk": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "sk": {
+    "S": "agent#0022"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-11-26T18:37:19.625Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"model_call\",\"n\":4,\"input_tokens\":30664,\"output_tokens\":3605,\"cost_usd\":0.004869}"
+   },
+   "kind": {
+    "S": "model_call"
+   },
+   "pk": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "sk": {
+    "S": "agent#0023"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-11-26T18:37:19.625Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"thinking\",\"text\":\"All the 500 errors line up with the promo being absent, and all the successful responses have a promo present, so I'm settling on the missing promo as the cause. The fix is to restore the None check in pricing.py for the 1.43.0 release, wrapping the percent-off calculation so it only runs when a promo exists.\\n\\nI'm pulling the error and pool-wait figures from the metrics around 18:35:50, where the error rate jumps to about 15.8%, and checking the deploy timing against the 1.43.0 rollout. The unrelated config entries don't line up with the failing window, so I'm counting the TypeError lines and the has_promo split in the logs to confirm.\\n\\nI'm tallying the request logs to confirm the split: 22 of the 500s had no promo and 8 of the successful responses had one. I'm also counting the TypeError lines from the pricing stack at apply_promo and noting that payments and database query times look normal, with pool wait peaking at 0.5.\"}"
+   },
+   "kind": {
+    "S": "thinking"
+   },
+   "pk": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "sk": {
+    "S": "agent#0024"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-11-26T18:37:19.625Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"said\",\"text\":\"All 500s share one cause: a promo-less checkout on 1.43.0. Diagnosis below.\"}"
+   },
+   "kind": {
+    "S": "said"
+   },
+   "pk": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "sk": {
+    "S": "agent#0025"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-11-26T18:37:19.625Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"answered\",\"confidence\":0.95}"
+   },
+   "kind": {
+    "S": "answered"
+   },
+   "pk": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "sk": {
+    "S": "agent#0026"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-11-26T18:37:19.632Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"check\",\"check\":\"citation\",\"kept\":true,\"detail\":\"bad-deploy.md was shown in full in this run, so the citation stands.\"}"
+   },
+   "kind": {
+    "S": "check"
+   },
+   "pk": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "sk": {
+    "S": "agent#0027"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-11-26T18:37:19.632Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"check\",\"check\":\"patch\",\"kept\":true,\"detail\":\"1 edit to checkout/pricing.py at 1.43.0: +2 -0 lines, applies exactly once, compiles.\"}"
+   },
+   "kind": {
+    "S": "check"
+   },
+   "pk": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "sk": {
+    "S": "agent#0028"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-11-26T18:37:22.581Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"handed_off\"}"
+   },
+   "kind": {
+    "S": "handed_off"
+   },
+   "pk": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "sk": {
+    "S": "flow#00"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-11-26T18:37:28.735Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"pr_opened\",\"number\":2}"
+   },
+   "kind": {
+    "S": "pr_opened"
+   },
+   "pk": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "sk": {
+    "S": "flow#02"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-11-26T18:38:29.417Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"pr_checks\",\"check\":\"test (services/checkout-api)\",\"state\":\"success\",\"poll\":1}"
+   },
+   "kind": {
+    "S": "pr_checks"
+   },
+   "pk": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "sk": {
+    "S": "flow#03"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-11-26T18:38:31.013Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"pr_ready\",\"number\":2}"
+   },
+   "kind": {
+    "S": "pr_ready"
+   },
+   "pk": {
+    "S": "checkout-api-20261126T183624Z"
+   },
+   "sk": {
+    "S": "flow#20"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-12-01T01:50:00.122Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"run_started\",\"alarm\":\"errors\"}"
+   },
+   "expires_at": {
+    "N": "1796694600"
+   },
+   "kind": {
+    "S": "run_started"
+   },
+   "pk": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "sk": {
+    "S": "agent#0001"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-12-01T01:50:07.766Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"model_call\",\"n\":1,\"input_tokens\":7797,\"output_tokens\":197,\"cost_usd\":0.000878}"
+   },
+   "expires_at": {
+    "N": "1796694607"
+   },
+   "kind": {
+    "S": "model_call"
+   },
+   "pk": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "sk": {
+    "S": "agent#0002"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-12-01T01:50:07.768Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"tool_call\",\"call\":\"t1\",\"tool\":\"get_metrics\",\"args\":{\"minutes\":15,\"period_seconds\":10}}"
+   },
+   "expires_at": {
+    "N": "1796694607"
+   },
+   "kind": {
+    "S": "tool_call"
+   },
+   "pk": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "sk": {
+    "S": "agent#0003"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-12-01T01:50:11.971Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"tool_result\",\"call\":\"t1\",\"source\":\"m1\",\"chars\":13166,\"text\":\"checkout-api metrics, 10 s periods, 01:35:10 to 01:50:11 UTC, oldest first. Each row starts at its time. err% is the share of requests that failed; a timeout to payments-api counts under payments_timeouts, not err%.\\ntime       req  err%  p50_ms  p99_ms  pool_wait_p99_ms  pool_active_max  concurrent_max  db_query_p50_ms  payments_p99_ms  payments_timeouts\\n01:35:10     2   0.0    66.3     263               0.0                1               1             60.2              106                  0\\n01:35:20     3   0.0     112     405               0.3                1               1              102             93.5                  0\\n01:35:30     2   0.0    60.2    63.5               0.4                1               1             41.1                -                  -\\n01:35:40     2   0.0    41.1     643               0.4                1               1             37.4             64.1                  0\\n01:35:50     1   0.0    59.8    59.8               0.0                1               1             54.3                -                  -\\n01:36:00     2   0.0    66.3     513               0.0                1               1             60.2              109                  0\\n01:36:10     3   0.0    61.1    63.5               0.0                1               1             55.9                -                  -\\n01:36:20     2   0.0    60.2    73.9               0.2                1               1             60.2                -                  -\\n01:36:30     2   0.0    72.9    85.1               0.4                1               1             66.3                -                  -\\n01:36:40     2   0.0    41.1    68.2               0.5                1               1             37.4                -                  -\\n01:36:50     1   0.0    57.2    57.2               0.0                1               1             53.1                -                  -\\n01:37:00     2   0.0    45.3     558               0.3                1               1             41.1             39.5                  0\\n01:37:10     3   0.0    69.5     470               0.0                1               1             63.2             53.7                  0\\n01:37:20     2   0.0    41.1    46.3               0.1                1               1             19.2                -                  -\\n01:37:30     2   0.0    60.2     626               0.2                1               1             54.8             46.3                  0\\n01:37:40     2   0.0    41.1    85.8               0.4                1               1             37.4                -                  -\\n01:37:50     1   0.0    67.2    67.2               0.0                1               1             60.2                -                  -\\n01:38:00     2   0.0    72.9     130               0.4                1               1             66.3                -                  -\\n01:38:10     2   0.0    54.8    61.8               0.1                1               1             49.8                -                  -\\n01:38:20     3   0.0    43.2    60.6               0.4                1               1             39.2                -                  -\\n01:38:30     2   0.0    66.3    84.2               0.1                1               1             60.2                -                  -\\n01:38:40     2   0.0    66.3     292               0.2                1               1             60.2             95.6                  0\\n01:38:50     1   0.0    54.2    54.2               0.4                1               1             49.5                -                  -\\n01:39:00     2   0.0    41.1    46.5               0.0                1               1             37.4                -                  -\\n01:39:10     2   0.0    41.1     122               0.4                1               1             37.4                -                  -\\n01:39:20     3   0.0    63.2     254               0.5                1               1             57.4             6\",\"truncated\":true,\"error\":false}"
+   },
+   "expires_at": {
+    "N": "1796694611"
+   },
+   "kind": {
+    "S": "tool_result"
+   },
+   "pk": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "sk": {
+    "S": "agent#0004"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-12-01T01:50:11.972Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"tool_call\",\"call\":\"t2\",\"tool\":\"get_recent_logs\",\"args\":{\"minutes\":15,\"limit\":20}}"
+   },
+   "expires_at": {
+    "N": "1796694611"
+   },
+   "kind": {
+    "S": "tool_call"
+   },
+   "pk": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "sk": {
+    "S": "agent#0005"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-12-01T01:50:15.963Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"tool_result\",\"call\":\"t2\",\"source\":\"l1\",\"chars\":11399,\"text\":\"20 checkout-api error lines, oldest first, newest 2 s old. Searched 01:49:45 to 01:50:15 UTC.\\nLogs can trail the metrics by minutes under load; recent lines may be missing.\\n[1] {\\\"timestamp\\\":\\\"2026-12-01T01:49:47.516Z\\\",\\\"level\\\":\\\"ERROR\\\",\\\"message\\\":\\\"TypeError: 'NoneType' object is not subscriptable\\\",\\\"service\\\":\\\"checkout-api\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"request_id\\\":\\\"b606e51d-e9c8-4108-bba3-99906ed3f6cc\\\",\\\"route\\\":\\\"POST /checkout\\\",\\\"status\\\":500,\\\"latency_ms\\\":0.2,\\\"error\\\":1,\\\"has_promo\\\":false,\\\"error_type\\\":\\\"TypeError\\\",\\\"error_message\\\":\\\"'NoneType' object is not subscriptable\\\",\\\"stack\\\":[\\\"checkout/app.py:72 in handle\\\",\\\"checkout/app.py:136 in _checkout\\\",\\\"checkout/pricing.py:11 in price_cart\\\",\\\"checkout/pricing.py:15 in apply_promo\\\"],\\\"cold_start\\\":false}\\n[2] {\\\"timestamp\\\":\\\"2026-12-01T01:49:48.839Z\\\",\\\"level\\\":\\\"ERROR\\\",\\\"message\\\":\\\"TypeError: 'NoneType' object is not subscriptable\\\",\\\"service\\\":\\\"checkout-api\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"request_id\\\":\\\"e386fd43-6a3f-46b3-af93-fe4f5c272b3c\\\",\\\"route\\\":\\\"POST /checkout\\\",\\\"status\\\":500,\\\"latency_ms\\\":4.0,\\\"error\\\":1,\\\"has_promo\\\":false,\\\"error_type\\\":\\\"TypeError\\\",\\\"error_message\\\":\\\"'NoneType' object is not subscriptable\\\",\\\"stack\\\":[\\\"checkout/app.py:72 in handle\\\",\\\"checkout/app.py:136 in _checkout\\\",\\\"checkout/pricing.py:11 in price_cart\\\",\\\"checkout/pricing.py:15 in apply_promo\\\"],\\\"cold_start\\\":false}\\n[3] {\\\"timestamp\\\":\\\"2026-12-01T01:49:49.043Z\\\",\\\"level\\\":\\\"ERROR\\\",\\\"message\\\":\\\"TypeError: 'NoneType' object is not subscriptable\\\",\\\"service\\\":\\\"checkout-api\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"request_id\\\":\\\"9f3b8be4-a4a5-4c9f-aabb-109515605595\\\",\\\"route\\\":\\\"POST /checkout\\\",\\\"status\\\":500,\\\"latency_ms\\\":0.2,\\\"error\\\":1,\\\"has_promo\\\":false,\\\"error_type\\\":\\\"TypeError\\\",\\\"error_message\\\":\\\"'NoneType' object is not subscriptable\\\",\\\"stack\\\":[\\\"checkout/app.py:72 in handle\\\",\\\"checkout/app.py:136 in _checkout\\\",\\\"checkout/pricing.py:11 in price_cart\\\",\\\"checkout/pricing.py:15 in apply_promo\\\"],\\\"cold_start\\\":false}\\n[4] {\\\"timestamp\\\":\\\"2026-12-01T01:49:51.956Z\\\",\\\"level\\\":\\\"ERROR\\\",\\\"message\\\":\\\"TypeError: 'NoneType' object is not subscriptable\\\",\\\"service\\\":\\\"checkout-api\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"request_id\\\":\\\"f73d2ad3-b914-4691-bf13-28d6254e90b6\\\",\\\"route\\\":\\\"POST /checkout\\\",\\\"status\\\":500,\\\"latency_ms\\\":0.2,\\\"error\\\":1,\\\"has_promo\\\":false,\\\"error_type\\\":\\\"TypeError\\\",\\\"error_message\\\":\\\"'NoneType' object is not subscriptable\\\",\\\"stack\\\":[\\\"checkout/app.py:72 in handle\\\",\\\"checkout/app.py:136 in _checkout\\\",\\\"checkout/pricing.py:11 in price_cart\\\",\\\"checkout/pricing.py:15 in apply_promo\\\"],\\\"cold_start\\\":false}\\n[5] {\\\"timestamp\\\":\\\"2026-12-01T01:49:53.767Z\\\",\\\"level\\\":\\\"ERROR\\\",\\\"message\\\":\\\"TypeError: 'NoneType' object is not subscriptable\\\",\\\"service\\\":\\\"checkout-api\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"request_id\\\":\\\"eafadbea-c223-4a79-8cb1-f04b1920dfae\\\",\\\"route\\\":\\\"POST /checkout\\\",\\\"status\\\":500,\\\"latency_ms\\\":0.2,\\\"error\\\":1,\\\"has_promo\\\":false,\\\"error_type\\\":\\\"TypeError\\\",\\\"error_message\\\":\\\"'NoneType' object is not subscriptable\\\",\\\"stack\\\":[\\\"checkout/app.py:72 in handle\\\",\\\"checkout/app.py:136 in _checkout\\\",\\\"checkout/pricing.py:11 in price_cart\\\",\\\"checkout/pricing.py:15 in apply_promo\\\"],\\\"cold_start\\\":false}\\n[6] {\\\"timestamp\\\":\\\"2026-12-01T01:49:55.620Z\\\",\\\"level\\\":\\\"ERROR\\\",\\\"message\\\":\\\"TypeError: 'NoneType' object is not subscriptable\\\",\\\"service\\\":\\\"checkout-api\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"request_id\\\":\\\"89895ec5-0959-4483-8bc5-7b38d24b3f16\\\",\\\"route\\\":\\\"POST /checkout\\\",\\\"status\\\":500,\\\"latency_ms\\\":0.2,\\\"error\\\":1,\\\"has_promo\\\":false,\\\"error_type\\\":\\\"TypeError\\\",\\\"error_message\\\":\\\"'NoneType' object is not subscriptable\\\",\\\"stack\\\":[\\\"checkout/app.py:72 in handle\\\",\\\"checkout/app.py:136 in _checkout\\\",\\\"checkout/pricing.py:11 in price_cart\\\",\\\"checkout/pricing.py:15 in apply_promo\\\"],\\\"cold_start\\\":false}\\n[7] {\\\"timestamp\\\":\\\"2026-12-01T01:49:56.336Z\\\",\\\"level\\\":\\\"ERROR\\\",\\\"message\\\":\\\"TypeError: 'NoneType' object is not subscriptable\\\",\\\"service\\\":\\\"checkout-api\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"request_id\\\":\\\"6f0df03d-fe49-4d2d-b2cd-963acf578acf\\\",\\\"route\\\":\\\"POST /checkout\\\",\\\"status\\\":500,\\\"latency_ms\\\":0.2,\\\"error\\\":1,\\\"has_promo\\\":false,\\\"error_type\\\":\\\"TypeError\\\",\\\"error_message\\\":\\\"'NoneType' object is not subscriptable\\\",\\\"stack\\\":[\\\"checkout/app.py:72 in handle\\\",\\\"checkout/app.py:136 in _checkout\\\",\\\"checkout/pricing.py:\",\"truncated\":true,\"error\":false}"
+   },
+   "expires_at": {
+    "N": "1796694615"
+   },
+   "kind": {
+    "S": "tool_result"
+   },
+   "pk": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "sk": {
+    "S": "agent#0006"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-12-01T01:50:15.964Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"tool_call\",\"call\":\"t3\",\"tool\":\"get_deploy_history\",\"args\":{\"limit\":10}}"
+   },
+   "expires_at": {
+    "N": "1796694615"
+   },
+   "kind": {
+    "S": "tool_call"
+   },
+   "pk": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "sk": {
+    "S": "agent#0007"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-12-01T01:50:19.482Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"tool_result\",\"call\":\"t3\",\"source\":\"d1\",\"chars\":2302,\"text\":\"The 10 most recent deploys and config changes to checkout-api up to 2026-12-01T01:50:19.271Z, newest first.\\nOlder records exist; ask for a larger limit (at most 20).\\n{\\\"ts\\\":\\\"2026-12-01T01:49:26.237Z\\\",\\\"kind\\\":\\\"deploy\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"commit\\\":\\\"9c41e7b\\\",\\\"author\\\":\\\"tomas\\\",\\\"message\\\":\\\"Simplify promo pricing\\\",\\\"changes\\\":[{\\\"key\\\":\\\"version\\\",\\\"old\\\":\\\"1.42.0\\\",\\\"new\\\":\\\"1.43.0\\\"}]}\\n{\\\"ts\\\":\\\"2026-11-30T23:22:54.261Z\\\",\\\"kind\\\":\\\"config\\\",\\\"version\\\":\\\"1.42.0\\\",\\\"commit\\\":\\\"3f8a2d1\\\",\\\"author\\\":\\\"tomas\\\",\\\"message\\\":\\\"Sample a quarter of debug logs\\\",\\\"changes\\\":[{\\\"key\\\":\\\"LOG_SAMPLE_RATE\\\",\\\"old\\\":\\\"0.1\\\",\\\"new\\\":\\\"0.25\\\"}]}\\n{\\\"ts\\\":\\\"2026-11-26T18:42:21.000Z\\\",\\\"kind\\\":\\\"deploy\\\",\\\"version\\\":\\\"1.42.0\\\",\\\"commit\\\":\\\"3f8a2d1\\\",\\\"author\\\":\\\"oncall\\\",\\\"message\\\":\\\"Roll back to 1.42.0\\\",\\\"changes\\\":[{\\\"key\\\":\\\"version\\\",\\\"old\\\":\\\"1.43.0\\\",\\\"new\\\":\\\"1.42.0\\\"}]}\\n{\\\"ts\\\":\\\"2026-11-26T18:35:50.391Z\\\",\\\"kind\\\":\\\"deploy\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"commit\\\":\\\"9c41e7b\\\",\\\"author\\\":\\\"tomas\\\",\\\"message\\\":\\\"Simplify promo pricing\\\",\\\"changes\\\":[{\\\"key\\\":\\\"version\\\",\\\"old\\\":\\\"1.42.0\\\",\\\"new\\\":\\\"1.43.0\\\"}]}\\n{\\\"ts\\\":\\\"2026-11-26T14:34:19.493Z\\\",\\\"kind\\\":\\\"config\\\",\\\"version\\\":\\\"1.42.0\\\",\\\"commit\\\":\\\"3f8a2d1\\\",\\\"author\\\":\\\"ken\\\",\\\"message\\\":\\\"Keep abandoned carts for two days\\\",\\\"changes\\\":[{\\\"key\\\":\\\"CART_TTL_HOURS\\\",\\\"old\\\":\\\"24\\\",\\\"new\\\":\\\"48\\\"}]}\\n{\\\"ts\\\":\\\"2026-11-17T05:57:43.000Z\\\",\\\"kind\\\":\\\"deploy\\\",\\\"version\\\":\\\"1.42.0\\\",\\\"commit\\\":\\\"3f8a2d1\\\",\\\"author\\\":\\\"oncall\\\",\\\"message\\\":\\\"Roll back to 1.42.0\\\",\\\"changes\\\":[{\\\"key\\\":\\\"version\\\",\\\"old\\\":\\\"1.43.0\\\",\\\"new\\\":\\\"1.42.0\\\"}]}\\n{\\\"ts\\\":\\\"2026-11-17T05:51:12.756Z\\\",\\\"kind\\\":\\\"deploy\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"commit\\\":\\\"9c41e7b\\\",\\\"author\\\":\\\"tomas\\\",\\\"message\\\":\\\"Simplify promo pricing\\\",\\\"changes\\\":[{\\\"key\\\":\\\"version\\\",\\\"old\\\":\\\"1.42.0\\\",\\\"new\\\":\\\"1.43.0\\\"}]}\\n{\\\"ts\\\":\\\"2026-11-17T04:26:26.186Z\\\",\\\"kind\\\":\\\"config\\\",\\\"version\\\":\\\"1.42.0\\\",\\\"commit\\\":\\\"3f8a2d1\\\",\\\"author\\\":\\\"maya\\\",\\\"message\\\":\\\"Turn on product recommendations\\\",\\\"changes\\\":[{\\\"key\\\":\\\"RECOMMENDATIONS_ENABLED\\\",\\\"old\\\":\\\"false\\\",\\\"new\\\":\\\"true\\\"}]}\\n{\\\"ts\\\":\\\"2026-11-17T02:37:23.000Z\\\",\\\"kind\\\":\\\"config\\\",\\\"version\\\":\\\"1.42.0\\\",\\\"commit\\\":\\\"3f8a2d1\\\",\\\"author\\\":\\\"oncall\\\",\\\"message\\\":\\\"Revert the checkout DB pool size\\\",\\\"changes\\\":[{\\\"key\\\":\\\"POOL_MAX_SIZE\\\",\\\"old\\\":\\\"2\\\",\\\"new\\\":\\\"20\\\"}]}\\n{\\\"ts\\\":\\\"2026-11-17T02:30:52.100Z\\\",\\\"kind\\\":\\\"config\\\",\\\"version\\\":\\\"1.42.0\\\",\\\"commit\\\":\\\"3f8a2d1\\\",\\\"author\\\":\\\"maya\\\",\\\"message\\\":\\\"Size the checkout DB pool to the new replica's connection limit\\\",\\\"changes\\\":[{\\\"key\\\":\\\"POOL_MAX_SIZE\\\",\\\"old\\\":\\\"20\\\",\\\"new\\\":\\\"2\\\"}]}\\n[budget: 12 steps, 192k tokens, $0.099, 280s remaining]\",\"truncated\":false,\"error\":false}"
+   },
+   "expires_at": {
+    "N": "1796694619"
+   },
+   "kind": {
+    "S": "tool_result"
+   },
+   "pk": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "sk": {
+    "S": "agent#0008"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-12-01T01:50:23.167Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"model_call\",\"n\":2,\"input_tokens\":18086,\"output_tokens\":690,\"cost_usd\":0.002154}"
+   },
+   "expires_at": {
+    "N": "1796694623"
+   },
+   "kind": {
+    "S": "model_call"
+   },
+   "pk": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "sk": {
+    "S": "agent#0009"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-12-01T01:50:23.167Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"thinking\",\"text\":\"The deploy of 1.43.0 landed at 01:49:26, and errors seem to start around 01:49:20, so I need to check that ordering. The errors are TypeErrors in pricing.py's apply_promo where has_promo is false. I'll search the runbooks and compare pricing.py between 1.42.0 and 1.43.0.\\n\\nThe 01:49:20 error bucket looks like it starts about six seconds before the deploy record at 01:49:26, so I need to account for that. The deploy might be logged at completion rather than start, or the clocks might be slightly off. I'll note that discrepancy and move on to reading the code.\"}"
+   },
+   "expires_at": {
+    "N": "1796694623"
+   },
+   "kind": {
+    "S": "thinking"
+   },
+   "pk": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "sk": {
+    "S": "agent#0010"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-12-01T01:50:23.167Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"said\",\"text\":\"Errors start at 01:49:20, right around the 1.43.0 deploy at 01:49:26. The failing requests all raise a TypeError in `pricing.py` `apply_promo`. I'll check the runbooks and the code at 1.43.0 and 1.42.0.\"}"
+   },
+   "expires_at": {
+    "N": "1796694623"
+   },
+   "kind": {
+    "S": "said"
+   },
+   "pk": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "sk": {
+    "S": "agent#0011"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-12-01T01:50:23.169Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"tool_call\",\"call\":\"t4\",\"tool\":\"search_runbooks\",\"args\":{\"query\":\"Checkout POST /checkout returns HTTP 500 at about 17-25% error rate starting right after a deploy; latency and database pool wait flat; log shows TypeError 'NoneType' object is not subscriptable in pr\"}}"
+   },
+   "expires_at": {
+    "N": "1796694623"
+   },
+   "kind": {
+    "S": "tool_call"
+   },
+   "pk": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "sk": {
+    "S": "agent#0012"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-12-01T01:50:27.359Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"tool_result\",\"call\":\"t4\",\"source\":\"r1\",\"chars\":10681,\"text\":\"The 2 runbooks closest to the query, in full: Symptoms, What this is not, Diagnosis. The rest are listed after them, by name only.\\n\\n=== downstream-timeout.md: payments-api timeouts (a slow downstream) ===\\n\\n## Symptoms\\n\\ncheckout-api calls payments-api once per checkout, after the order is written, and waits at most `PAYMENTS_TIMEOUT_MS` (2000 ms). When payments-api slows down, checkouts slow down with it, and the slowest become 504s. The fault is in the dependency, not in this service: nothing in checkout-api changes, and its deploy history shows no change that acts on the payments call.\\n\\n**The latency alarm fires; the error and pool-wait alarms stay OK**\\n\\n- p99 latency over all routes passes the 1.5 s threshold soon after the slowdown begins and stays above it. Checkouts are a minority of requests, but their tail is the payments call, and it sets the p99\\n- p99 above 2 s, checkout only: `POST /checkout` p99 sits just above the 2000 ms timeout. Other routes stay fast: `GET /products/{id}` and `POST /cart/items` never call payments-api\\n- Payments p99 near the timeout: `payments_p99_ms` rises from its usual level to about the timeout, since a timed-out call is recorded at the timeout. The typical call (the request lines' `upstream_latency_ms`) slows well past its usual level, though most calls still finish inside the timeout\\n- A few timeouts a minute: `payments_timeouts` stays above 0 under load, a small share of checkouts, not all of them\\n- `concurrent_max` climbs under load, since each checkout holds its request open for the call. The extra instances' cold starts can lift the other routes' p99 a little; their warm requests are unchanged\\n\\n**err% stays at 0.** A 504 is the upstream's failure, not this service's: its log line has `error: 0`, and it counts under `payments_timeouts`, never err%. A flat error rate does not rule this out.\\n\\n**Logs:** each timeout is a line with `status: 504`, `level: ERROR`, and `UpstreamTimeout: payments-api did not respond within 2000 ms`, with no stack, on the version already running, with and without a promo. Its `latency_ms` is just over the 2000 ms timeout. The failures-only log read returns these lines, and the message names the timeout in effect. On the slow checkouts that finish, `upstream_latency_ms` is most of `latency_ms`.\\n\\n**Throughout:** `pool_wait_p99_ms` stays near zero, `db_query_p50_ms` stays flat, and `pool_active_max` stays below `pool_max_size`. The order's connection goes back to the pool before the charge, so a slow payments-api holds no connection.\\n\\n## What this is not\\n\\nIf `pool_wait_p99_ms` rises with the latency, the time is spent waiting for a connection: that is pool exhaustion (see `db-pool-exhaustion.md`), not this.\\n\\nIf `db_query_p50_ms` rises with the latency, the time is in the database's queries, and every route slows, not only checkout (see `slow-database.md`).\\n\\nIf err% jumps, the failures are 500s with a stack, or a new version appears in the logs or the deploy history, check for a bad deploy (see `bad-deploy.md`). A slow payments-api produces no 500s.\\n\\nIf `payments_timeouts` rises while payments-api's typical call stays at its usual latency, the timeout itself may have been lowered. Check the deploy history for a change to `PAYMENTS_TIMEOUT_MS`, and read the timeout the 504 lines name. That change is in this service, and is fixed here.\\n\\n## Diagnosis\\n\\n1. Read the metrics. If `payments_p99_ms` and `payments_timeouts` rose at the onset while `pool_wait_p99_ms` and `db_query_p50_ms` stayed flat, the time is in payments-api.\\n2. Read the failing log lines. 504s with `UpstreamTimeout` naming payments-api, and no 500s, confirm it.\\n3. On the 504 lines, compare `upstream_latency_ms` with `upstream_timeout_ms`. `upstream_timeout_ms` is the limit in effect for that request, and a timed-out call's `upstream_latency_ms` sits at it: payments-api used the whole limit and never answered. If `upstream_timeout_ms` is below the configured `PAYMENTS_TIMEOUT_MS`, the timeout was lowered, a\",\"truncated\":true,\"error\":false}"
+   },
+   "expires_at": {
+    "N": "1796694627"
+   },
+   "kind": {
+    "S": "tool_result"
+   },
+   "pk": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "sk": {
+    "S": "agent#0013"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-12-01T01:50:27.360Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"tool_call\",\"call\":\"t5\",\"tool\":\"read_repo_file\",\"args\":{\"version\":\"1.43.0\",\"path\":\"checkout/pricing.py\"}}"
+   },
+   "expires_at": {
+    "N": "1796694627"
+   },
+   "kind": {
+    "S": "tool_call"
+   },
+   "pk": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "sk": {
+    "S": "agent#0014"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-12-01T01:50:30.583Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"tool_result\",\"call\":\"t5\",\"source\":\"c1\",\"chars\":686,\"text\":\"checkout/pricing.py at 1.43.0: 15 lines\\n     1\\t\\\"\\\"\\\"Order pricing.\\\"\\\"\\\"\\n     2\\t\\n     3\\tfrom collections.abc import Mapping\\n     4\\tfrom typing import Any\\n     5\\t\\n     6\\tfrom checkout.catalog import Product\\n     7\\t\\n     8\\t\\n     9\\tdef price_cart(items: list[tuple[Product, int]], promo: Mapping[str, Any] | None) -> int:\\n    10\\t    subtotal = sum(product.price_cents * quantity for product, quantity in items)\\n    11\\t    return apply_promo(subtotal, promo)\\n    12\\t\\n    13\\t\\n    14\\tdef apply_promo(subtotal_cents: int, promo: Mapping[str, Any] | None) -> int:\\n    15\\t    return subtotal_cents - subtotal_cents * promo[\\\"percent_off\\\"] // 100\\n[budget: 10 steps, 174k tokens, $0.097, 269s remaining]\",\"truncated\":false,\"error\":false}"
+   },
+   "expires_at": {
+    "N": "1796694630"
+   },
+   "kind": {
+    "S": "tool_result"
+   },
+   "pk": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "sk": {
+    "S": "agent#0015"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-12-01T01:50:30.583Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"tool_call\",\"call\":\"t6\",\"tool\":\"read_repo_file\",\"args\":{\"version\":\"1.42.0\",\"path\":\"checkout/pricing.py\"}}"
+   },
+   "expires_at": {
+    "N": "1796694630"
+   },
+   "kind": {
+    "S": "tool_call"
+   },
+   "pk": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "sk": {
+    "S": "agent#0016"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-12-01T01:50:30.893Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"tool_result\",\"call\":\"t6\",\"source\":\"c2\",\"chars\":751,\"text\":\"checkout/pricing.py at 1.42.0: 17 lines\\n     1\\t\\\"\\\"\\\"Order pricing.\\\"\\\"\\\"\\n     2\\t\\n     3\\tfrom collections.abc import Mapping\\n     4\\tfrom typing import Any\\n     5\\t\\n     6\\tfrom checkout.catalog import Product\\n     7\\t\\n     8\\t\\n     9\\tdef price_cart(items: list[tuple[Product, int]], promo: Mapping[str, Any] | None) -> int:\\n    10\\t    subtotal = sum(product.price_cents * quantity for product, quantity in items)\\n    11\\t    return apply_promo(subtotal, promo)\\n    12\\t\\n    13\\t\\n    14\\tdef apply_promo(subtotal_cents: int, promo: Mapping[str, Any] | None) -> int:\\n    15\\t    if promo is None:\\n    16\\t        return subtotal_cents\\n    17\\t    return subtotal_cents - subtotal_cents * promo[\\\"percent_off\\\"] // 100\\n[budget: 9 steps, 174k tokens, $0.097, 269s remaining]\",\"truncated\":false,\"error\":false}"
+   },
+   "expires_at": {
+    "N": "1796694630"
+   },
+   "kind": {
+    "S": "tool_result"
+   },
+   "pk": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "sk": {
+    "S": "agent#0017"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-12-01T01:50:35.208Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"model_call\",\"n\":3,\"input_tokens\":23213,\"output_tokens\":356,\"cost_usd\":0.002499}"
+   },
+   "expires_at": {
+    "N": "1796694635"
+   },
+   "kind": {
+    "S": "model_call"
+   },
+   "pk": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "sk": {
+    "S": "agent#0018"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-12-01T01:50:35.208Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"thinking\",\"text\":\"The 1.42.0 release had a None guard that 1.43.0 dropped in the \\\"Simplify promo pricing\\\" change, so failing requests with has_promo false end up subscripting a None promo. I still want to confirm that successful requests on 1.43.0 come through with has_promo true, and that every failure is a POST /checkout with has_promo false. The log query only returned failures, so I'll pull all POST /checkout logs from the last few minutes to see the successes too.\\n\\nI'm checking the all-logs query for POST /checkout, which would show the successful requests with has_promo true alongside the failures.\"}"
+   },
+   "expires_at": {
+    "N": "1796694635"
+   },
+   "kind": {
+    "S": "thinking"
+   },
+   "pk": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "sk": {
+    "S": "agent#0019"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-12-01T01:50:35.208Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"said\",\"text\":\"1.42.0 guards `promo is None`; 1.43.0 removed the guard. I'll confirm that successful checkouts on 1.43.0 are the ones carrying a promo.\"}"
+   },
+   "expires_at": {
+    "N": "1796694635"
+   },
+   "kind": {
+    "S": "said"
+   },
+   "pk": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "sk": {
+    "S": "agent#0020"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-12-01T01:50:35.210Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"tool_call\",\"call\":\"t7\",\"tool\":\"get_recent_logs\",\"args\":{\"minutes\":3,\"limit\":40,\"errors_only\":false,\"route\":\"POST /checkout\"}}"
+   },
+   "expires_at": {
+    "N": "1796694635"
+   },
+   "kind": {
+    "S": "tool_call"
+   },
+   "pk": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "sk": {
+    "S": "agent#0021"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-12-01T01:50:36.416Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"tool_result\",\"call\":\"t7\",\"source\":\"l2\",\"chars\":22071,\"text\":\"40 checkout-api request lines on POST /checkout, oldest first, newest 4 s old. Searched 01:50:05 to 01:50:35 UTC.\\nLogs can trail the metrics by minutes under load; recent lines may be missing.\\n[1] {\\\"timestamp\\\":\\\"2026-12-01T01:50:05.696Z\\\",\\\"level\\\":\\\"ERROR\\\",\\\"message\\\":\\\"TypeError: 'NoneType' object is not subscriptable\\\",\\\"service\\\":\\\"checkout-api\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"request_id\\\":\\\"169e57fc-e444-41eb-934b-3908a2c55e2f\\\",\\\"route\\\":\\\"POST /checkout\\\",\\\"status\\\":500,\\\"latency_ms\\\":4.0,\\\"error\\\":1,\\\"has_promo\\\":false,\\\"error_type\\\":\\\"TypeError\\\",\\\"error_message\\\":\\\"'NoneType' object is not subscriptable\\\",\\\"stack\\\":[\\\"checkout/app.py:72 in handle\\\",\\\"checkout/app.py:136 in _checkout\\\",\\\"checkout/pricing.py:11 in price_cart\\\",\\\"checkout/pricing.py:15 in apply_promo\\\"],\\\"cold_start\\\":false}\\n[2] {\\\"timestamp\\\":\\\"2026-12-01T01:50:06.119Z\\\",\\\"level\\\":\\\"INFO\\\",\\\"message\\\":\\\"POST /checkout 200\\\",\\\"service\\\":\\\"checkout-api\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"request_id\\\":\\\"a60858d7-0873-4659-b51a-69edcc05e68c\\\",\\\"route\\\":\\\"POST /checkout\\\",\\\"status\\\":200,\\\"latency_ms\\\":451.8,\\\"error\\\":0,\\\"has_promo\\\":true,\\\"pool_max_size\\\":20,\\\"pool_active_connections\\\":1,\\\"pool_wait_time_ms\\\":0.0,\\\"concurrent_requests\\\":1,\\\"db_query_ms\\\":367.8,\\\"dependency\\\":\\\"payments-api\\\",\\\"upstream_timeout_ms\\\":2000.0,\\\"upstream_timeout\\\":0,\\\"upstream_latency_ms\\\":83.8,\\\"cold_start\\\":false}\\n[3] {\\\"timestamp\\\":\\\"2026-12-01T01:50:08.076Z\\\",\\\"level\\\":\\\"ERROR\\\",\\\"message\\\":\\\"TypeError: 'NoneType' object is not subscriptable\\\",\\\"service\\\":\\\"checkout-api\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"request_id\\\":\\\"f4d9f149-bb9d-4621-9581-4a6dfd6a335f\\\",\\\"route\\\":\\\"POST /checkout\\\",\\\"status\\\":500,\\\"latency_ms\\\":0.2,\\\"error\\\":1,\\\"has_promo\\\":false,\\\"error_type\\\":\\\"TypeError\\\",\\\"error_message\\\":\\\"'NoneType' object is not subscriptable\\\",\\\"stack\\\":[\\\"checkout/app.py:72 in handle\\\",\\\"checkout/app.py:136 in _checkout\\\",\\\"checkout/pricing.py:11 in price_cart\\\",\\\"checkout/pricing.py:15 in apply_promo\\\"],\\\"cold_start\\\":false}\\n[4] {\\\"timestamp\\\":\\\"2026-12-01T01:50:08.610Z\\\",\\\"level\\\":\\\"ERROR\\\",\\\"message\\\":\\\"TypeError: 'NoneType' object is not subscriptable\\\",\\\"service\\\":\\\"checkout-api\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"request_id\\\":\\\"24c5d173-7aa7-4698-ab4c-ce0c960629be\\\",\\\"route\\\":\\\"POST /checkout\\\",\\\"status\\\":500,\\\"latency_ms\\\":0.2,\\\"error\\\":1,\\\"has_promo\\\":false,\\\"error_type\\\":\\\"TypeError\\\",\\\"error_message\\\":\\\"'NoneType' object is not subscriptable\\\",\\\"stack\\\":[\\\"checkout/app.py:72 in handle\\\",\\\"checkout/app.py:136 in _checkout\\\",\\\"checkout/pricing.py:11 in price_cart\\\",\\\"checkout/pricing.py:15 in apply_promo\\\"],\\\"cold_start\\\":false}\\n[5] {\\\"timestamp\\\":\\\"2026-12-01T01:50:09.256Z\\\",\\\"level\\\":\\\"INFO\\\",\\\"message\\\":\\\"POST /checkout 200\\\",\\\"service\\\":\\\"checkout-api\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"request_id\\\":\\\"66918e69-bef5-4049-84c2-b717e777bc83\\\",\\\"route\\\":\\\"POST /checkout\\\",\\\"status\\\":200,\\\"latency_ms\\\":182.5,\\\"error\\\":0,\\\"has_promo\\\":true,\\\"pool_max_size\\\":20,\\\"pool_active_connections\\\":1,\\\"pool_wait_time_ms\\\":0.0,\\\"concurrent_requests\\\":1,\\\"db_query_ms\\\":153.8,\\\"dependency\\\":\\\"payments-api\\\",\\\"upstream_timeout_ms\\\":2000.0,\\\"upstream_timeout\\\":0,\\\"upstream_latency_ms\\\":28.4,\\\"cold_start\\\":false}\\n[6] {\\\"timestamp\\\":\\\"2026-12-01T01:50:09.845Z\\\",\\\"level\\\":\\\"ERROR\\\",\\\"message\\\":\\\"TypeError: 'NoneType' object is not subscriptable\\\",\\\"service\\\":\\\"checkout-api\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"request_id\\\":\\\"7087d18f-31bf-4874-b8f5-cc704cc302d3\\\",\\\"route\\\":\\\"POST /checkout\\\",\\\"status\\\":500,\\\"latency_ms\\\":0.2,\\\"error\\\":1,\\\"has_promo\\\":false,\\\"error_type\\\":\\\"TypeError\\\",\\\"error_message\\\":\\\"'NoneType' object is not subscriptable\\\",\\\"stack\\\":[\\\"checkout/app.py:72 in handle\\\",\\\"checkout/app.py:136 in _checkout\\\",\\\"checkout/pricing.py:11 in price_cart\\\",\\\"checkout/pricing.py:15 in apply_promo\\\"],\\\"cold_start\\\":false}\\n[7] {\\\"timestamp\\\":\\\"2026-12-01T01:50:09.967Z\\\",\\\"level\\\":\\\"ERROR\\\",\\\"message\\\":\\\"TypeError: 'NoneType' object is not subscriptable\\\",\\\"service\\\":\\\"checkout-api\\\",\\\"version\\\":\\\"1.43.0\\\",\\\"request_id\\\":\\\"f4fb055f-b1db-4ef9-8b09-cde4c0e39b5a\\\",\\\"route\\\":\\\"POST /checkout\\\",\\\"status\\\":500,\\\"latency_ms\\\":0.2,\\\"error\\\":1,\\\"has_promo\\\":false,\\\"error_type\\\":\\\"TypeError\\\",\\\"error_message\\\":\\\"'NoneType' object is not subscriptable\\\",\\\"stack\\\":[\\\"checkout/app.py:72 in handle\\\",\\\"checkout/app.py:136 in _checkout\\\",\\\"checkout/pricing.py:11 in price_cart\\\",\\\"checkout/pricing.py:15 in apply_promo\\\"],\\\"cold_start\\\":fals\",\"truncated\":true,\"error\":false}"
+   },
+   "expires_at": {
+    "N": "1796694636"
+   },
+   "kind": {
+    "S": "tool_result"
+   },
+   "pk": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "sk": {
+    "S": "agent#0022"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-12-01T01:50:51.558Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"model_call\",\"n\":4,\"input_tokens\":34056,\"output_tokens\":3721,\"cost_usd\":0.005266}"
+   },
+   "expires_at": {
+    "N": "1796694651"
+   },
+   "kind": {
+    "S": "model_call"
+   },
+   "pk": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "sk": {
+    "S": "agent#0023"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-12-01T01:50:51.558Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"thinking\",\"text\":\"Checking the promo flag: every success had has_promo true and every failure had it false. The LOG_SAMPLE_RATE config change at 11-30 doesn't line up with the failing step and came about two hours after the failures began, so it's not the cause. Version 1.43.0 was deployed and rolled back before that, and the failures started only with the 01:49:26 deploy.\\n\\nI'm checking whether the 1.43.0 deploys on 11-26 and 11-17 were also followed by errors, but I haven't looked at that metrics window yet, so I'll list it under not_checked. The 01:49:20 bucket also starts a few seconds before the 01:49:26 deploy record, with 3 of its 12 requests failing, so I'll flag that discrepancy. The fix is to restore the None guard in pricing.py's apply_promo, and I'm working from the full read of 1.43.0. Confidence is high, around 0.93.\"}"
+   },
+   "expires_at": {
+    "N": "1796694651"
+   },
+   "kind": {
+    "S": "thinking"
+   },
+   "pk": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "sk": {
+    "S": "agent#0024"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-12-01T01:50:51.558Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"said\",\"text\":\"The alarm is a bad release: checkout-api 1.43.0 removed the `promo is None` guard from `apply_promo`, so every checkout without a promo code now fails with a 500.\\n\\nEvidence items to check:\\n- **Metrics (m1):** from 01:49:20 the error rate went to 25%, 17.6%, 16.7%, 9.4%, 10.6%, while latency, pool wait, DB time and payments latency stayed at their usual levels.\\n- **Deploy (d1):** 1.43.0 (\\\"Simplify promo pricing\\\") was deployed at 01:49:26, the only change in the window.\\n- **Code (c1, c2):** 1.42.0 has `if promo is None: return subtotal_cents`; 1.43.0 removes it, so `promo[\\\"percent_off\\\"]` runs on None.\\n- **Logs (l1, l2):** every failure is a `TypeError` at `pricing.py:15 apply_promo` on version 1.43.0 with `has_promo: false`. Every successful `POST /checkout` on 1.43.0 has `has_promo: true`.\"}"
+   },
+   "expires_at": {
+    "N": "1796694651"
+   },
+   "kind": {
+    "S": "said"
+   },
+   "pk": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "sk": {
+    "S": "agent#0025"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-12-01T01:50:51.560Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"answered\",\"confidence\":0.93}"
+   },
+   "expires_at": {
+    "N": "1796694651"
+   },
+   "kind": {
+    "S": "answered"
+   },
+   "pk": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "sk": {
+    "S": "agent#0026"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-12-01T01:50:51.564Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"check\",\"check\":\"citation\",\"kept\":true,\"detail\":\"bad-deploy.md was shown in full in this run, so the citation stands.\"}"
+   },
+   "expires_at": {
+    "N": "1796694651"
+   },
+   "kind": {
+    "S": "check"
+   },
+   "pk": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "sk": {
+    "S": "agent#0027"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-12-01T01:50:51.564Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"check\",\"check\":\"patch\",\"kept\":true,\"detail\":\"1 edit to checkout/pricing.py at 1.43.0: +2 -0 lines, applies exactly once, compiles.\"}"
+   },
+   "expires_at": {
+    "N": "1796694651"
+   },
+   "kind": {
+    "S": "check"
+   },
+   "pk": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "sk": {
+    "S": "agent#0028"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-12-01T01:50:54.640Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"handed_off\"}"
+   },
+   "expires_at": {
+    "N": "1796694654"
+   },
+   "kind": {
+    "S": "handed_off"
+   },
+   "pk": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "sk": {
+    "S": "flow#00"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-12-01T01:50:57.225Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"pr_same_fix\",\"number\":2,\"commented\":true}"
+   },
+   "expires_at": {
+    "N": "1796694657"
+   },
+   "kind": {
+    "S": "pr_same_fix"
+   },
+   "pk": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "sk": {
+    "S": "flow#02"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-12-01T01:51:57.983Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"pr_checks\",\"check\":\"test (services/checkout-api)\",\"state\":\"success\",\"poll\":1}"
+   },
+   "expires_at": {
+    "N": "1796694717"
+   },
+   "kind": {
+    "S": "pr_checks"
+   },
+   "pk": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "sk": {
+    "S": "flow#03"
+   }
+  },
+  {
+   "at": {
+    "S": "2026-12-01T01:51:58.048Z"
+   },
+   "event": {
+    "S": "{\"kind\":\"pr_ready\",\"number\":2}"
+   },
+   "expires_at": {
+    "N": "1796694718"
+   },
+   "kind": {
+    "S": "pr_ready"
+   },
+   "pk": {
+    "S": "checkout-api-20261201T014954Z"
+   },
+   "sk": {
+    "S": "flow#20"
+   }
+  }
+ ]
+}

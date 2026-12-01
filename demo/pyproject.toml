@@ -1,0 +1,28 @@
+[project]
+name = "sentinelops-demo"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+# The demo's functions (BUILD_PLAN.md, Phase 5 plan): the read function
+# (evening 3) and the break function (evening 4). boto3 comes with the Lambda
+# Python runtime; sentinelops-core and the pydantic it needs are bundled with
+# the functions' package (evening 4's build), as the remediation flow's are.
+dependencies = [
+    "sentinelops-core",
+]
+
+[dependency-groups]
+# boto3 for botocore's Stubber, which checks each call against the real API,
+# and for record_items.py's real reads.
+dev = [
+    "boto3>=1.43",
+    "pytest>=9.1.1",
+]
+
+[tool.uv.sources]
+sentinelops-core = { path = "../core", editable = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# ../.githooks holds commit_scan.py, the commit hooks' rules, which the read
+# function scans the answer's text with: one copy, as the agent and the flow use.
+pythonpath = [".", "../.githooks"]

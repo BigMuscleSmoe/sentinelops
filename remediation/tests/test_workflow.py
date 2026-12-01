@@ -48,7 +48,7 @@ def test_the_deploy_job_runs_only_on_the_push() -> None:
 
 def test_remediation_has_its_own_test_leg() -> None:
     matrix = [line.strip() for line in lines() if line.strip().startswith("project: [")]
-    assert matrix == ["project: [agent, core, tools, services/checkout-api, trigger, remediation]"]
+    assert matrix == ["project: [agent, core, tools, services/checkout-api, trigger, remediation, demo]"]
 
 
 def test_the_deploy_builds_the_flow_and_passes_the_apps_ids_from_a_secret() -> None:
