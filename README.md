@@ -52,15 +52,6 @@ flowchart TD
     agent -.->|asks for a signed JWT| sts["AWS STS<br/>GetWebIdentityToken"]
     agent -.->|trades the JWT for a token of minutes| anthropic["Anthropic API"]
     guard -->|model calls| anthropic
-    agent -->|one event per step| trace[("Trace<br/>DynamoDB")]
-    flow -->|PR events| trace
-    visitor["A visitor's browser"] -->|one origin, no credentials| cf["CloudFront<br/>edge functions, WAF rate rule"]
-    cf --> page[("The page<br/>S3")]
-    cf -->|"GET /api/*"| readfn["Read function"]
-    cf -->|"POST /api/break"| breakfn["Break function<br/>limits, kill switch"]
-    readfn --> incidents
-    readfn --> trace
-    breakfn -->|a break| ctl
 ```
 
 `ARCHITECTURE.md` has the full design, including the parts that are planned but not built.
@@ -88,6 +79,24 @@ flowchart TD
 The slow downstream is the one I care about most. The right answer is "this isn't my service's problem," and an agent that confidently blames the service it was paged for gets it wrong.
 
 **Keeping the answer from the agent.** A fault's name never appears in a log line, a metric, or an alarm. Every break sends the same traffic burst, so the traffic's shape gives nothing away, and breaks also plant plausible but harmless changes, so the agent has to rule things out instead of blaming whatever changed. None of the agent's tools can read this repo. The repo tool planned for Phase 4 will see only the service's own code, never the simulator that stages the faults. The runbooks describe each kind of fault and how to check for it, never which one is running.
+
+## The demo page
+
+Anyone can break checkout-api from the page and watch the agent work. Pick a fault and press the button, and the page shows the service's metrics climbing, the alarm, each step of the investigation as it's written, the diagnosis, and the fix PR. Between breaks it replays the latest run.
+
+```mermaid
+flowchart LR
+    visitor["A visitor's browser"] -->|one origin, no credentials| cf["CloudFront<br/>edge functions, WAF rate rule"]
+    cf --> page[("The page<br/>S3")]
+    cf -->|"GET /api/*, cached at the edge"| readfn["Read function"]
+    cf -->|"POST /api/break"| breakfn["Break function<br/>limits, kill switch"]
+    breakfn -->|sets a fault, starts a burst| ctl["Fault controller"]
+    readfn --> incidents[("Incidents<br/>DynamoDB")]
+    readfn --> trace[("Trace<br/>DynamoDB")]
+    writers["The agent and the remediation flow"] -->|one event per step| trace
+```
+
+The browser talks to one origin and holds no credentials. CloudFront reaches both functions through origin access control. The page polls `/api/live` every 2 s while a run is live and every 20 s otherwise, and CloudFront caches each answer for 2 s or 15 s. So any number of viewers costs the read function at most one call per edge location per period. Every text the page shows, model output included, is rendered as plain text. The break button's limits are under Safety guards, below.
 
 ## Safety guards and cost bounds
 
