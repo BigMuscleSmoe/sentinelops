@@ -5,7 +5,7 @@ import { modeTitle, WHERE } from "../lib/labels";
 type StepState = "done" | "active" | "pending" | "stopped";
 
 /** Keeps a number with its unit when a narrow column wraps (written as an escape: source files stay ASCII). */
-const NBSP = " ";
+const NBSP = "\u00a0";
 
 interface Step {
   label: string;
@@ -60,7 +60,10 @@ function steps(incident: IncidentDetail | null, demo: Demo): Step[] {
       case "ready":
         return { label: "Ready for review", value: "CI passed", at: readyAt, state: "done" as const };
       case "same_fix_open":
-        return { label: "Ready for review", value: `PR #${pr.number} already is`, at: readyAt, state: "done" as const };
+        // The open PR's own CI, as the flow last read it: passed once the flow records ready.
+        if (pr.check?.conclusion === "failure") return { label: "Ready for review", value: `PR #${pr.number}, CI failed`, at: null, state: "stopped" as const };
+        if (pr.check?.conclusion !== "success") return { label: "Ready for review", value: `PR #${pr.number}, waiting on CI`, at: null, state: "active" as const };
+        return { label: "Ready for review", value: `PR #${pr.number}, CI passed`, at: readyAt, state: "done" as const };
       case "draft":
       case "checks_running":
         return { label: "Ready for review", value: "Waiting on CI", at: null, state: "active" as const };

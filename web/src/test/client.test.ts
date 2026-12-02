@@ -3,7 +3,7 @@
 
 import { afterEach, expect, test, vi } from "vitest";
 import { MAX_BREAK_BODY_BYTES, type Mode } from "../api/contract";
-import { asBreakAnswer, breakBody, getIncident, postBreak, UNAVAILABLE } from "../api/client";
+import { asBreakAnswer, breakBody, getIncident, PAUSED, postBreak, UNAVAILABLE } from "../api/client";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -52,6 +52,19 @@ test("anything not the function's answer is unavailable; no answer at all is net
   expect(await postBreak("bad_deploy")).toEqual(UNAVAILABLE);
   vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("offline"))));
   expect(await postBreak("bad_deploy")).toBe("network");
+});
+
+test("the kill switch's throttle (reserved concurrency 0) reads as paused; any other throttle is unavailable", async () => {
+  // Lambda's own body, as the site answered it live on 2026-12-02 with the switch fully on.
+  const throttled = { Reason: "ReservedFunctionConcurrentInvocationLimitExceeded", Type: "User", message: "Rate Exceeded." };
+  vi.stubGlobal("fetch", answer(429, throttled));
+  expect(await postBreak("bad_deploy")).toEqual(PAUSED);
+  expect(PAUSED).toEqual({ ok: false, reason: "paused", retry_at: null, injected: null });
+  // Only as a 429: the same body under another status is off the contract.
+  vi.stubGlobal("fetch", answer(503, throttled));
+  expect(await postBreak("bad_deploy")).toEqual(UNAVAILABLE);
+  vi.stubGlobal("fetch", answer(429, { ...throttled, Reason: "ConcurrentInvocationLimitExceeded" }));
+  expect(await postBreak("bad_deploy")).toEqual(UNAVAILABLE);
 });
 
 test("an answer off the contract is refused field by field", () => {

@@ -20,7 +20,10 @@
 //   x-sentinelops-viewer, which the edge sets, replacing any the client sent.
 // - The plan's per-IP rule blocks an address past 1,000 requests in 5 minutes
 //   (WAF's own 403, not an ErrorBody).
-// - Every response gets the security headers (the CSP in web/csp.ts).
+// - The security headers (the CSP in web/csp.ts) go on every response but an
+//   origin's 4xx or 5xx: a viewer-response function doesn't run on those, so a
+//   function's refusals (400, 404, 409, 429, 503) carry none (measured 2026-12-02).
+//   The edge's own 400, 404, and 405 carry them.
 //
 // Text rules, both sides:
 // - Every string that holds model output, a tool's result, log text, or code is
@@ -271,7 +274,12 @@ export interface BreakAnswer {
 
 // ---- Errors, every route ---------------------------------------------------
 
-/** The whole body of any 4xx or 5xx that isn't a BreakAnswer. It never repeats the request. */
+/**
+ * The whole body of any 4xx or 5xx that isn't a BreakAnswer. It never repeats the request.
+ * Two answers come from AWS, not from us, and the edge can't rewrite either: WAF's
+ * own 403, and Lambda's 429 when the kill switch has the break function at reserved
+ * concurrency 0, which the page reads as "paused" (client.ts).
+ */
 export interface ErrorBody {
   error: "invalid" | "not_found" | "method" | "too_large" | "unavailable";
 }

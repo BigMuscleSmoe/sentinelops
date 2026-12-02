@@ -20,6 +20,8 @@ interface Props {
   metrics: Metrics | null;
   done: boolean;
   onReplay: () => void;
+  /** Ends a replay still playing and shows the run whole: a replay can start by itself, at a limit (WCAG 2.2.2). */
+  onSkip?: (() => void) | null;
   onBackToLive: (() => void) | null;
 }
 
@@ -39,7 +41,7 @@ function title(kind: RunKind, incident: IncidentDetail | null, done: boolean): {
 // Below lg the page is a touch layout: its buttons get 44 px targets (the Phase 5 plan).
 const BUTTON = "h-11 rounded-md border border-line px-3 text-[13px] font-medium hover:border-line-strong lg:h-9";
 
-export function RunPanel({ kind, incident, placeholder = null, demo, metrics, done, onReplay, onBackToLive }: Props) {
+export function RunPanel({ kind, incident, placeholder = null, demo, metrics, done, onReplay, onSkip = null, onBackToLive }: Props) {
   if (demo === null) {
     return (
       <div id="run" className="flex min-w-0 flex-col gap-4">
@@ -69,6 +71,11 @@ export function RunPanel({ kind, incident, placeholder = null, demo, metrics, do
             {onBackToLive && (
               <button type="button" onClick={onBackToLive} className={BUTTON}>
                 Back to the live run
+              </button>
+            )}
+            {kind === "replay" && !done && onSkip && (
+              <button type="button" onClick={onSkip} className={BUTTON}>
+                Skip to the end
               </button>
             )}
             {canReplay && (

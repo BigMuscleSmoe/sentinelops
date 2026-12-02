@@ -139,6 +139,7 @@ export function App() {
               const whole = replay?.incident ?? incident;
               if (whole && whole.trace.length) setReplay({ incident: whole, startWall: Date.now(), auto: false });
             }}
+            onSkip={kind === "replay" && !done ? () => setReplay(null) : null}
             onBackToLive={
               liveRun && !showsLive
                 ? () => {

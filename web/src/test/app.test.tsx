@@ -108,6 +108,58 @@ test("a refused break says why and when, holds the button, and plays the latest 
   expect(JSON.parse(sessionStorage.getItem("sentinelops.break")!)).toMatchObject({ reason: "cooldown" });
 });
 
+test("while the last break's alarm still fires, the line has no time and splices no word in; once quiet, the time", async () => {
+  const open = { ...UPSTREAM, closed_at: null };
+  await load(stub({ demo: { ...IDLE, phase: "settling", blocked: "busy", retry_at: null }, incident: open }));
+  expect(text()).toContain("The last break's incident closes after 10 quiet minutes, counted once its alarms clear. The next break can start then.");
+  expect(text()).not.toMatch(/then UTC|later UTC/);
+  expect(breakButton().disabled).toBe(true);
+  await page!.unmount();
+
+  const closes = Date.now() + 9 * 60_000;
+  await load(stub({ demo: { ...IDLE, phase: "settling", blocked: "busy", retry_at: iso(closes) }, incident: open }));
+  expect(text()).toContain(`The last break's incident closes after 10 quiet minutes. The next break can start about ${iso(closes).slice(11, 16)} UTC.`);
+});
+
+test("the visitor's own break, its run over while its alarm still fires: no time yet, said as a sentence", async () => {
+  const now = Date.now();
+  const injected = { mode: "bad_deploy" as const, at: iso(now - 120_000), fault_ends_at: iso(now + 270_000) };
+  const answer: BreakAnswer = { ok: true, reason: "started", retry_at: iso(now + 18 * 60_000), injected };
+  sessionStorage.setItem("sentinelops.break", JSON.stringify(answer));
+  await load(stub({ demo: { ...IDLE, phase: "settling", blocked: "busy", retry_at: null, injected }, incident: { ...UPSTREAM, closed_at: null } }));
+  expect(text()).toContain("Your break's run is over. Its incident closes after 10 quiet minutes, counted once its alarms clear; the next break can start then.");
+  expect(text()).not.toMatch(/then UTC|later UTC/);
+});
+
+test("the kill switch's throttle, met by a page that hadn't seen the pause yet, says paused and holds the button", async () => {
+  const api = await load(stub());
+  // Lambda's own 429 body: the break function at reserved concurrency 0 never ran.
+  api.post = { status: 429, Reason: "ReservedFunctionConcurrentInvocationLimitExceeded", Type: "User", message: "Rate Exceeded." } as unknown as Api["post"];
+  await click(breakButton());
+  await settle();
+  expect(api.calls).toContain("POST /api/break");
+  expect(text()).toContain("Breaks are paused for now. The latest run plays below.");
+  expect(text()).not.toContain("Something failed on our side");
+  expect(breakButton().disabled).toBe(true);
+});
+
+test("a replay that started by itself at a limit can be stopped: Skip to the end shows the run whole (WCAG 2.2.2)", async () => {
+  const api = await load(stub());
+  api.post = { status: 429, ok: false, reason: "cooldown", retry_at: iso(Date.now() + 14 * 60_000), injected: null };
+  await click(breakButton());
+  await settle();
+  expect(text()).toContain("Replaying");
+  const skip = buttons(page!.container, /^Skip to the end$/)[0]!;
+  expect(skip).toBeTruthy();
+  await click(skip);
+  await settle();
+  expect(text()).toContain("Latest run");
+  expect(text()).not.toContain("Replaying");
+  expect(buttons(page!.container, /^Skip to the end$/)).toHaveLength(0);
+  expect(buttons(page!.container, /^Replay it$/)).toHaveLength(1);
+  expect(breakButton().disabled).toBe(true); // the limit still holds the button
+});
+
 test("after a reload the kept cooldown still holds the button, and the latest run plays", async () => {
   const answer: BreakAnswer = { ok: false, reason: "cooldown", retry_at: iso(Date.now() + 60_000), injected: null };
   sessionStorage.setItem("sentinelops.break", JSON.stringify(answer));

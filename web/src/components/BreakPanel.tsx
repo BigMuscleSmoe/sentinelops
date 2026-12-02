@@ -57,12 +57,17 @@ function stateLine(demo: Demo, block: Block | null, viewer: Viewer): string {
   if (viewer.sending) return "Starting the break...";
   if (block?.reason === "started") {
     if (demo.phase === "settling") {
-      return `Your break's run is over. Its incident closes after 10 quiet minutes; the next break can start about ${block.retry ? hhmm(block.retry) : "then"} UTC.`;
+      // No retry time yet while an alarm is still firing: the 10 quiet minutes haven't started.
+      return block.retry
+        ? `Your break's run is over. Its incident closes after 10 quiet minutes; the next break can start about ${hhmm(block.retry)} UTC.`
+        : "Your break's run is over. Its incident closes after 10 quiet minutes, counted once its alarms clear; the next break can start then.";
     }
     return demo.injected ? `Your break started at ${clock(demo.injected.at)} UTC. Watch it below.` : refusal("started", null);
   }
   if (block?.reason === "busy" && demo.phase === "settling") {
-    return `The last break's incident closes after 10 quiet minutes. The next break can start about ${block.retry ? hhmm(block.retry) : "then"} UTC.`;
+    return block.retry
+      ? `The last break's incident closes after 10 quiet minutes. The next break can start about ${hhmm(block.retry)} UTC.`
+      : "The last break's incident closes after 10 quiet minutes, counted once its alarms clear. The next break can start then.";
   }
   if (block?.reason === "busy") return "Someone's break is running now. Watch it below.";
   if (block) return refusal(block.reason, block.retry ? hhmm(block.retry) : null);
@@ -114,7 +119,7 @@ export function BreakPanel({ demo, unreachable, viewer, now, onBreak }: Props) {
                 <span className="flex items-center gap-2 text-[14px] font-medium">
                   <span
                     aria-hidden="true"
-                    className={`grid size-4 place-items-center rounded-full border ${checked ? "border-ink" : "border-line-strong"}`}
+                    className={`grid size-4 place-items-center rounded-full border ${checked ? "border-ink" : "border-muted"}`}
                   >
                     {checked && <span className="size-2 rounded-full bg-ink" />}
                   </span>

@@ -45,16 +45,19 @@ export const WHERE = {
   undetermined: "Undetermined",
 } as const;
 
-/** What the button's line says for each answer a break can get. */
+/** What the button's line says for each answer a break can get. A missing time gets its own sentence, never a word spliced in. */
 export function refusal(reason: BreakReason, retryClock: string | null): string {
-  const at = retryClock ? `${retryClock} UTC` : "later";
   switch (reason) {
     case "started":
       return "Your break started. Watch it below.";
     case "busy":
-      return `Another break's incident is still open. The next one can start about ${at}.`;
+      return retryClock
+        ? `Another break's incident is still open. The next one can start about ${retryClock} UTC.`
+        : "Another break's incident is still open. The next one can start once it closes.";
     case "cooldown":
-      return `You can start another break at ${at}: one every 20 minutes per visitor.`;
+      return retryClock
+        ? `You can start another break at ${retryClock} UTC: one every 20 minutes per visitor.`
+        : "You started a break in the last 20 minutes: one every 20 minutes per visitor.";
     case "visitor_day":
       return "You've started 3 breaks today, the most per visitor. More from 00:00 UTC.";
     case "daily":

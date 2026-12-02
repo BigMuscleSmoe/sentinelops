@@ -107,9 +107,24 @@ export async function postBreak(mode: Mode): Promise<BreakAnswer | "network"> {
     return "network";
   }
   if (![200, 409, 429, 503].includes(r.status)) return UNAVAILABLE;
+  let answer: unknown;
   try {
-    return asBreakAnswer(await r.json()) ?? UNAVAILABLE;
+    answer = await r.json();
   } catch {
     return UNAVAILABLE;
   }
+  if (r.status === 429 && isObject(answer) && answer.Reason === KILL_SWITCH_THROTTLE) return PAUSED;
+  return asBreakAnswer(answer) ?? UNAVAILABLE;
 }
+
+/**
+ * The kill switch's second layer, the break function's reserved concurrency 0
+ * (README, "Kill switch"): Lambda refuses before the function runs, with its
+ * own 429 body (seen live 2026-12-02), and the edge can't rewrite it, since a
+ * viewer-response function doesn't run on an origin's 400 or above. Nothing
+ * else sets that concurrency, so this answer is read as the one the function
+ * gives with the switch's first layer on. An account-wide throttle
+ * (ConcurrentInvocationLimitExceeded) stays unavailable.
+ */
+const KILL_SWITCH_THROTTLE = "ReservedFunctionConcurrentInvocationLimitExceeded";
+export const PAUSED: BreakAnswer = { ok: false, reason: "paused", retry_at: null, injected: null };
