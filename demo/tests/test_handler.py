@@ -8,7 +8,7 @@ import pytest
 
 from fakes import TABLES, FakeCloudWatch, FakeDynamoDB, recorded
 from sentinelops_demo import handler
-from sentinelops_demo.contract import IncidentDetail, Incidents, Live
+from sentinelops_demo.contract import SECURITY_HEADERS, IncidentDetail, Incidents, Live
 from sentinelops_demo.documents import RECORDED_RUN, Documents
 from sentinelops_demo.metrics import Reader
 from sentinelops_demo.store import Store
@@ -50,7 +50,7 @@ def test_the_live_view_is_kept_15_s_when_nothing_is_live(capsys: pytest.CaptureF
     answer, line = serve(capsys, event("/api/live"))
 
     assert answer["statusCode"] == 200
-    assert answer["headers"] == {"content-type": "application/json", "cache-control": "max-age=15"}
+    assert answer["headers"] == {"content-type": "application/json", "cache-control": "max-age=15", **SECURITY_HEADERS}
     Live.model_validate_json(answer["body"])
     assert line.keys() == {"event", "route", "status", "ms"} and (line["route"], line["status"]) == ("live", 200)
 

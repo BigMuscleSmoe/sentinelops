@@ -20,10 +20,12 @@
 //   x-sentinelops-viewer, which the edge sets, replacing any the client sent.
 // - The plan's per-IP rule blocks an address past 1,000 requests in 5 minutes
 //   (WAF's own 403, not an ErrorBody).
-// - The security headers (the CSP in web/csp.ts) go on every response but an
-//   origin's 4xx or 5xx: a viewer-response function doesn't run on those, so a
-//   function's refusals (400, 404, 409, 429, 503) carry none (measured 2026-12-02).
-//   The edge's own 400, 404, and 405 carry them.
+// - The security headers (the CSP in web/csp.ts) go on every response. The
+//   viewer-response function sets them under 400; it doesn't run on an origin's
+//   400 or above (measured 2026-12-02), so both functions set the same five on
+//   every answer, refusals included (demo/sentinelops_demo/contract.py; a test
+//   keeps them equal), and the edge's own 400, 404, and 405 carry them. Lambda's
+//   own answers (its 429 under the kill switch) carry none.
 //
 // Text rules, both sides:
 // - Every string that holds model output, a tool's result, log text, or code is

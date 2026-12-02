@@ -1,7 +1,7 @@
 """The read function's Lambda handler: GET /api/live, /api/incidents, /api/incidents/{id}, behind CloudFront's OAC.
 
 Every answer is JSON with its Cache-Control, which the edge caches by (the
-contract's TTLs). Nothing a request carries reaches a log line: each request
+contract's TTLs), and the edge's security headers, refusals included. Nothing a request carries reaches a log line: each request
 logs one typed line, the route from a fixed set, the status, and the time; an
 exception logs its type only, never its message, which can repeat the input.
 """
@@ -16,7 +16,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from .contract import INCIDENT_ID, ErrorBody
+from .contract import INCIDENT_ID, SECURITY_HEADERS, ErrorBody
 from .documents import Documents
 
 LIVE_S, IDLE_S, OPEN_S, SETTLED_S = 2, 15, 2, 300
@@ -83,11 +83,17 @@ def _route(path: Any) -> tuple[str, str | None]:
 
 
 def respond(code: int, body: BaseModel, max_age: int | None) -> dict[str, Any]:
+    """Every answer either function makes (the break function uses this one too).
+
+    The security headers go on each, since the edge's viewer-response function adds
+    them only to an answer under 400; on those it sets the same values over these.
+    """
     return {
         "statusCode": code,
         "headers": {
             "content-type": "application/json",
             "cache-control": "no-store" if max_age is None else f"max-age={max_age}",
+            **SECURITY_HEADERS,
         },
         "body": body.model_dump_json(by_alias=True),
     }

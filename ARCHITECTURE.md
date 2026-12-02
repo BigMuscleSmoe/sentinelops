@@ -230,7 +230,7 @@ One CloudFront distribution sits in front of everything, on CloudFront's flat-ra
 - `/` and its assets come from a private S3 bucket, through origin access control (OAC).
 - `GET /api/live`, `/api/incidents`, and `/api/incidents/{id}` go to the read function's URL (IAM auth) through OAC, cached at the edge by the function's `Cache-Control`.
 - `POST /api/break` goes to the break function's URL (IAM auth) through OAC and is never cached. The page sends the body's SHA-256, which OAC needs.
-- A CloudFront Function at the viewer answers unknown paths and methods itself (404, 405) and drops query strings and cookies. It also sets the visitor's address in a header of its own, replacing any value the client sent. A second function adds the security headers: a strict CSP with Trusted Types, `nosniff`, `frame-ancestors 'none'`, `no-referrer`, and HSTS.
+- A CloudFront Function at the viewer answers unknown paths and methods itself (404, 405) and drops query strings and cookies. It also sets the visitor's address in a header of its own, replacing any value the client sent. A second function adds the security headers to every response under 400: a strict CSP with Trusted Types and `frame-ancestors 'none'`, `nosniff`, `X-Frame-Options: DENY`, `no-referrer`, and HSTS. CloudFront doesn't run it on an origin's 400 or above, so both functions set the same five headers on their own answers.
 - A WAF rate rule blocks any address that sends more than 1,000 requests in 5 minutes.
 
 The page is React 19, Vite, and Tailwind, on one screen: the break panel, the run (its steps, the diagnosis, what the agent did, the PR card), and the incident timeline. On a phone it's one column, and from 1024 px the timeline moves to the left. Every text the page shows, model output included, is rendered as text nodes only. A test renders 61 hostile strings in every field and finds no live markup.
@@ -255,7 +255,7 @@ A visitor is a salted HMAC of their address, by /64 for IPv6. The salt is made e
   - the daily cap: 429, with the day's count set to 20 and then put back;
   - the kill switch: paused (503) with the item on, Lambda's 429 at concurrency 0, then ready again once both were off.
 
-**A known gap.** A viewer-response function doesn't run when the origin answers 400 or above. So the functions' refusals reach the browser without the security headers, although the edge's own 404 and 405 answers carry them. Those refusals are JSON that the page reads with `fetch` and never renders as a document.
+**Security headers on refusals.** A viewer-response function doesn't run when the origin answers 400 or above. So the edge's headers reached only the functions' 200s, and the proof found their refusals without them. Both functions now set the same five headers on every answer themselves, and a test keeps them equal to the edge's. Lambda's own answers, such as its 429 under the kill switch, still carry none. That's JSON the page reads with `fetch` and never renders as a document.
 
 **Time to alarm.** Alarms use 10-second high-resolution periods on leading indicators (`pool_wait_time_ms` p99, error rate), so click-to-alarm targets under 60 seconds. Measured on 2026-10-27: 42 s for the pool fault and 36 s for the bad deploy. About 17 s of each is CloudWatch itself: an alarm changes state ~17 s after the end of the 10-second period that trips it, because EMF metrics arrive with Lambda's batched log delivery and the alarm evaluates every 10 s. The page shows the metrics moving during that gap so it isn't dead air.
 

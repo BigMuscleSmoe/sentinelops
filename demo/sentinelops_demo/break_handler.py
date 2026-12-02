@@ -9,7 +9,7 @@ request logs one typed line of fixed values only (the route from a fixed set,
 the mode as its value or "invalid", the reason, counts, fixed notes, the
 status, the time) and an exception's type, never its message, which can repeat
 the input. Never the path, the query, a header, the body, the address, or its
-HMAC. Every answer is no-store.
+HMAC. Every answer is no-store, with the edge's security headers (handler.respond).
 """
 
 import base64

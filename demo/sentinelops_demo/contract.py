@@ -17,6 +17,20 @@ MAX_INCIDENTS = 20
 MAX_BREAK_BODY_BYTES = 64
 REPO_PR_URL = re.compile(r"https://github\.com/BigMuscleSmoe/sentinelops/pull/[1-9][0-9]{0,5}", re.ASCII)
 INCIDENT_ID = re.compile(r"checkout-api-[0-9]{8}T[0-9]{6}Z", re.ASCII)
+# The edge's security headers, web/edge/viewer-response.js's (a test keeps them equal). Both
+# functions set them on every answer: a viewer-response function doesn't run when the origin
+# answers 400 or above, so the edge's reach only the functions' 200s (measured 2026-12-02).
+SECURITY_HEADERS: dict[str, str] = {
+    "content-security-policy": (
+        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
+        "base-uri 'none'; form-action 'none'; object-src 'none'; require-trusted-types-for 'script'; "
+        "trusted-types 'none'; frame-ancestors 'none'"
+    ),
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "referrer-policy": "no-referrer",
+    "strict-transport-security": "max-age=31536000",
+}
 
 Iso = str  # ISO 8601 in UTC with milliseconds, ending in Z (sentinelops_core.trace.iso)
 Mode = Literal["bad_deploy", "db_pool_exhaustion", "downstream_timeout"]

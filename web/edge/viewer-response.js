@@ -1,7 +1,10 @@
 // The site's viewer-response CloudFront Function (runtime cloudfront-js-2.0),
 // on every cache behavior of its distribution (infra/site.tf): the security
-// headers on every response from the cache, the bucket, or a function, set
-// over any the origin sent. Custom response headers policies need the
+// headers on every response under 400 from the cache, the bucket, or a
+// function, set over any the origin sent. CloudFront doesn't run it on an
+// origin's 400 or above, so the demo's two functions set the same five on
+// every answer themselves (demo/sentinelops_demo/contract.py; a test keeps
+// them equal). Custom response headers policies need the
 // Business plan, and the managed SecurityHeadersPolicy has no CSP and sends
 // X-Frame-Options SAMEORIGIN (BUILD_PLAN.md, Phase 5, evening 1, (a)).
 //
