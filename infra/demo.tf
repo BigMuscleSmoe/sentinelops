@@ -107,7 +107,15 @@ module "demo_read" {
 # Read only, and only what the page shows. ForAllValues passes a request with
 # no key at all, so each Null test requires one.
 data "aws_iam_policy_document" "demo_read" {
-  # Triage's state, the incidents and their alarm changes, and the lock.
+  # Triage's state, the incidents and their alarm changes, and the lock: only
+  # the fields the code's reads name (demo/sentinelops_demo/store.py), never
+  # an incident's record (record_gz), and only as a projection.
+  # dynamodb:Select is what refuses a whole item: measured 2026-12-01, a
+  # GetItem or Query with no projection carries ALL_ATTRIBUTES (GetItem too,
+  # which has no Select parameter) and one with a projection
+  # SPECIFIC_ATTRIBUTES; dynamodb:Attributes alone passes a whole item. The
+  # key attributes must be listed (the DynamoDB guide). A filter's fields
+  # count as read.
   statement {
     sid       = "TriageAndIncidents"
     actions   = ["dynamodb:GetItem", "dynamodb:Query"]
@@ -123,6 +131,45 @@ data "aws_iam_policy_document" "demo_read" {
       test     = "Null"
       variable = "dynamodb:LeadingKeys"
       values   = ["false"]
+    }
+
+    condition {
+      test     = "ForAllValues:StringEquals"
+      variable = "dynamodb:Attributes"
+      values = [
+        "pk",
+        "sk",
+        "state",
+        "expires_at",
+        "alarm",
+        "at",
+        "incident",
+        "opened_at",
+        "opened_by",
+        "status",
+        "hypothesis",
+        "invoked_at",
+        "seconds",
+        "tool_calls",
+        "model_calls",
+        "input_tokens",
+        "cost_usd",
+        "handoff",
+        "handoff_at",
+        "remediation",
+      ]
+    }
+
+    condition {
+      test     = "Null"
+      variable = "dynamodb:Attributes"
+      values   = ["false"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "dynamodb:Select"
+      values   = ["SPECIFIC_ATTRIBUTES"]
     }
   }
 
@@ -237,7 +284,9 @@ data "aws_iam_policy_document" "demo_break" {
     resources = ["${aws_cloudwatch_log_group.demo_break.arn}:*"]
   }
 
-  # Triage's state and the lock, read before the claim.
+  # Triage's state and the lock, read before the claim: those fields only, as
+  # a projection, so never an incident (checkout-api is its partition too).
+  # As the read role's (above).
   statement {
     sid       = "TriageAndLock"
     actions   = ["dynamodb:GetItem"]
@@ -253,6 +302,24 @@ data "aws_iam_policy_document" "demo_break" {
       test     = "Null"
       variable = "dynamodb:LeadingKeys"
       values   = ["false"]
+    }
+
+    condition {
+      test     = "ForAllValues:StringEquals"
+      variable = "dynamodb:Attributes"
+      values   = ["pk", "sk", "state", "expires_at"]
+    }
+
+    condition {
+      test     = "Null"
+      variable = "dynamodb:Attributes"
+      values   = ["false"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "dynamodb:Select"
+      values   = ["SPECIFIC_ATTRIBUTES"]
     }
   }
 

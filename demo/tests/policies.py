@@ -1,8 +1,14 @@
 """infra/demo.tf read as text: its blocks, and its IAM policy documents as statements IAM would evaluate.
 
 Only the forms demo.tf writes are understood (an action list, a resource list,
-and conditions on dynamodb:LeadingKeys); anything else fails to parse, so a new
-form can't be silently read as a grant.
+and conditions on dynamodb:LeadingKeys, dynamodb:Attributes, and
+dynamodb:Select); anything else fails to parse, so a new form can't be silently
+read as a grant.
+
+A read's context is modeled as DynamoDB filled it, measured 2026-12-01 on
+real calls (BUILD_LOG.md): dynamodb:Attributes is present on every read, and
+dynamodb:Select is SPECIFIC_ATTRIBUTES with a projection, else ALL_ATTRIBUTES
+(GetItem and BatchGetItem too, which have no Select parameter).
 """
 
 import re
@@ -50,32 +56,51 @@ class Statement:
     resources: tuple[str, ...]
     conditions: tuple[Condition, ...]
 
-    def allows(self, action: str, resource: str, keys: tuple[str, ...]) -> bool:
-        """Whether IAM would allow this call by this statement: keys are its items' partition key values."""
+    def allows(
+        self, action: str, resource: str, keys: tuple[str, ...], attributes: tuple[str, ...] = (), select: str = ""
+    ) -> bool:
+        """Whether IAM would allow this call by this statement.
+
+        keys are its items' partition key values (dynamodb:LeadingKeys);
+        attributes the fields it names (dynamodb:Attributes); select its
+        dynamodb:Select, empty for a write, which carries neither.
+        """
         if action not in self.actions or resource not in self.resources:
             return False
         for c in self.conditions:
-            if c.variable != "dynamodb:LeadingKeys":
+            if c.variable == "dynamodb:LeadingKeys":
+                values: tuple[str, ...] | None = keys if keys else None
+            elif c.variable == "dynamodb:Attributes":
+                values = attributes if select else None
+            elif c.variable == "dynamodb:Select":
+                values = (select,) if select else None
+            else:
                 raise AssertionError(f"{self.sid}: a condition on {c.variable}")
             if c.test == "Null":
-                ok = (len(keys) == 0) == (c.values == ("true",))
+                ok = (values is None) == (c.values == ("true",))
             elif c.test == "ForAllValues:StringEquals":
-                ok = all(k in c.values for k in keys)
+                ok = all(v in c.values for v in values or ())
             elif c.test == "ForAllValues:StringLike":
-                ok = all(any(fnmatchcase(k, v) for v in c.values) for k in keys)
+                ok = all(any(fnmatchcase(v, pattern) for pattern in c.values) for v in values or ())
+            elif c.test == "StringEquals":
+                ok = values is not None and len(values) == 1 and values[0] in c.values
             else:
                 raise AssertionError(f"{self.sid}: a {c.test} condition")
             if not ok:
                 return False
         return True
 
+    def condition(self, variable: str, test_prefix: str = "ForAllValues:") -> tuple[str, ...]:
+        """The values of this statement's condition on that key, by a test starting so; none if it has none."""
+        return next((c.values for c in self.conditions if c.variable == variable and c.test.startswith(test_prefix)), ())
+
     def leading_keys(self) -> tuple[str, ...]:
-        return next((c.values for c in self.conditions if c.test.startswith("ForAllValues:")), ())
+        return self.condition("dynamodb:LeadingKeys")
 
 
 _QUOTED = re.compile(r'"([^"]+)"')
 _CONDITION = re.compile(
-    r'\n    condition \{\n      test     = "([^"]+)"\n      variable = "([^"]+)"\n      values   = \[([^\]]*)\]\n    \}\n'
+    r'\n    condition \{\n      test     = "([^"]+)"\n      variable = "([^"]+)"\n      values\s+= \[([^\]]*)\]\n    \}\n'
 )
 
 

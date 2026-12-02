@@ -2,15 +2,18 @@
 
 The functions run over the fake tables through a recorder that notes every
 call as IAM evaluates it: the action (a transaction's items each as the
-ConditionCheckItem, UpdateItem, or PutItem they are), the table, and the
-partition key values (dynamodb:LeadingKeys). Every call must be allowed by a
-statement of infra/demo.tf's policy for that function, and every statement's
-actions and leading keys must be used: no grant the code doesn't need.
+ConditionCheckItem, UpdateItem, or PutItem they are), the table, the
+partition key values (dynamodb:LeadingKeys), and for a read the fields it
+names (dynamodb:Attributes) and its dynamodb:Select. Every call must be
+allowed by a statement of infra/demo.tf's policy for that function, and every
+statement's actions and leading keys must be used: no grant the code doesn't
+need.
 """
 
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, NamedTuple
 
 import pytest
 
@@ -24,7 +27,15 @@ from sentinelops_demo.store import Store
 from sentinelops_demo.texts import Cleaner
 from test_breaks import ALICE, BOB, NOW, SALT, World
 
-Call = tuple[str, str, tuple[str, ...]]  # action, resource, partition key values
+
+class Call(NamedTuple):
+    action: str
+    resource: str
+    keys: tuple[str, ...]  # partition key values
+    attributes: tuple[str, ...] = ()  # a read's fields, as dynamodb:Attributes holds them
+    select: str = ""  # a read's dynamodb:Select; empty for a write
+
+
 REFS = {
     TABLES.incidents: "aws_dynamodb_table.incidents.arn",
     TABLES.trace: "aws_dynamodb_table.trace.arn",
@@ -34,30 +45,59 @@ REFS = {
 OPEN_1130 = "checkout-api-20261201T014954Z"  # open until 02:06:14Z: 10 quiet minutes from 01:56:14Z
 
 
+_TOKEN = re.compile(r"(?<![\w:#])(#?[A-Za-z_]\w*)\b(?!\s*\()")  # a name or placeholder; never a :value or a function
+_WORDS = {"AND", "OR", "NOT", "BETWEEN", "IN"}
+
+
+def read_fields(params: dict[str, Any]) -> tuple[str, ...]:
+    """The fields a read names, as dynamodb:Attributes holds them: its projection's, its key condition's, its filter's."""
+    names = params.get("ExpressionAttributeNames", {})
+    found = set(params.get("AttributesToGet", ()))
+    for field in ("ProjectionExpression", "KeyConditionExpression", "FilterExpression"):
+        found |= {names.get(t, t) for t in _TOKEN.findall(params.get(field, "")) if t not in _WORDS}
+    return tuple(sorted(found))
+
+
+def read_select(params: dict[str, Any]) -> str:
+    """A read's dynamodb:Select, as measured 2026-12-01: its own, else SPECIFIC_ATTRIBUTES with a projection, else ALL_ATTRIBUTES."""
+    if "Select" in params:
+        return str(params["Select"])
+    return "SPECIFIC_ATTRIBUTES" if "ProjectionExpression" in params or "AttributesToGet" in params else "ALL_ATTRIBUTES"
+
+
 class Recorder:
-    """A DynamoDB client that notes each call as IAM sees it, then makes it. Any other call fails."""
+    """A DynamoDB client that notes each call as IAM sees it, then makes it. Any other call fails.
+
+    reads keeps each read's parameters (a batch's per table) for test_projections.py.
+    """
 
     def __init__(self, db: FakeDynamoDB) -> None:
         self._db = db
         self.calls: list[Call] = []
+        self.reads: list[tuple[str, str, dict[str, Any]]] = []  # operation, table, parameters
 
-    def _note(self, action: str, table: str, keys: list[dict[str, Any]]) -> None:
+    def _note(self, action: str, table: str, keys: list[dict[str, Any]], read: dict[str, Any] | None = None) -> None:
         name = KEYS[table][0]
-        self.calls.append((f"dynamodb:{action}", REFS[table], tuple(sorted({k[name]["S"] for k in keys}))))
+        partition = tuple(sorted({k[name]["S"] for k in keys}))
+        if read is None:
+            self.calls.append(Call(f"dynamodb:{action}", REFS[table], partition))
+            return
+        self.reads.append((action, table, read))
+        self.calls.append(Call(f"dynamodb:{action}", REFS[table], partition, read_fields(read), read_select(read)))
 
     def get_item(self, **params: Any) -> dict[str, Any]:
-        self._note("GetItem", params["TableName"], [params["Key"]])
+        self._note("GetItem", params["TableName"], [params["Key"]], params)
         return self._db.get_item(**params)
 
     def batch_get_item(self, **params: Any) -> dict[str, Any]:
         for table, request in params["RequestItems"].items():
-            self._note("BatchGetItem", table, request["Keys"])
+            self._note("BatchGetItem", table, request["Keys"], request)
         return self._db.batch_get_item(**params)
 
     def query(self, **params: Any) -> dict[str, Any]:
         table = params["TableName"]
         assert params["KeyConditionExpression"].startswith(f"{KEYS[table][0]} = :pk")
-        self._note("Query", table, [{KEYS[table][0]: params["ExpressionAttributeValues"][":pk"]}])
+        self._note("Query", table, [{KEYS[table][0]: params["ExpressionAttributeValues"][":pk"]}], params)
         return self._db.query(**params)
 
     def put_item(self, **params: Any) -> dict[str, Any]:
@@ -78,7 +118,7 @@ class Metrics:
         self._calls = calls
 
     def get_metric_data(self, **params: Any) -> dict[str, Any]:
-        self._calls.append(("cloudwatch:GetMetricData", '"*"', ()))
+        self._calls.append(Call("cloudwatch:GetMetricData", '"*"', ()))
         return self._cw.get_metric_data(**params)
 
 
@@ -102,7 +142,7 @@ def unused(calls: list[Call], statements: list[Statement], skip: set[str]) -> li
 # --- the read function ---------------------------------------------------------------------------
 
 
-def read_calls() -> list[Call]:
+def read_recorder() -> Recorder:
     """Every route, while the 11-30 incident is open (so the metrics are read) and once it's long closed."""
     db = FakeDynamoDB(recorded())
     db.put(TABLES.demo, {"pk": s("break"), "sk": s("2026-11-26T18:35:50.391Z"), "mode": s("bad_deploy"),
@@ -114,7 +154,11 @@ def read_calls() -> list[Call]:
         for path in ("/api/live", "/api/incidents", f"/api/incidents/{RECORDED_RUN}", f"/api/incidents/{OPEN_1130}"):
             reply = handler.serve({"rawPath": path, "headers": {}, "requestContext": {"http": {"method": "GET"}}}, lambda docs=docs: docs)  # type: ignore[misc]
             assert reply["statusCode"] in (200, 404), (path, reply["statusCode"])
-    return calls
+    return rec
+
+
+def read_calls() -> list[Call]:
+    return read_recorder().calls
 
 
 def test_the_read_function_is_allowed_every_call_it_makes_and_granted_nothing_it_doesnt() -> None:
@@ -236,6 +280,14 @@ def test_each_policy_names_the_tables_the_functions_read() -> None:
     }
 
 
+READS = {"dynamodb:GetItem", "dynamodb:Query", "dynamodb:BatchGetItem"}
+FIELD_CONDITIONS = [
+    ("ForAllValues:StringEquals", "dynamodb:Attributes"),
+    ("Null", "dynamodb:Attributes"),
+    ("StringEquals", "dynamodb:Select"),
+]
+
+
 def test_every_dynamodb_statement_names_its_leading_keys_and_requires_one() -> None:
     for name in ("demo_read", "demo_break"):
         for st in policy(name):
@@ -244,8 +296,14 @@ def test_every_dynamodb_statement_names_its_leading_keys_and_requires_one() -> N
                 continue
             # A trace's key is an incident's ID: a prefix, not a fixed value.
             match = "ForAllValues:StringLike" if st.sid == "Traces" else "ForAllValues:StringEquals"
-            assert [c.test for c in st.conditions] == [match, "Null"], (name, st.sid)
+            want = [(match, "dynamodb:LeadingKeys"), ("Null", "dynamodb:LeadingKeys")]
+            # Every read of the incidents table names its fields, and only as a projection (test_projections.py).
+            if st.resources == (REFS[TABLES.incidents],) and READS & set(st.actions):
+                want += FIELD_CONDITIONS
+            assert [(c.test, c.variable) for c in st.conditions] == want, (name, st.sid)
             assert st.conditions[1].values == ("false",), (name, st.sid)
+            if len(want) == 5:
+                assert st.conditions[3].values == ("false",) and st.conditions[4].values == ("SPECIFIC_ATTRIBUTES",)
             assert len(st.resources) == 1 and st.resources[0] in REFS.values(), (name, st.sid)
     # The one wildcard resource: GetMetricData, which takes no narrower one.
     wild = [st.sid for name in ("demo_read", "demo_break") for st in policy(name) if '"*"' in st.resources]

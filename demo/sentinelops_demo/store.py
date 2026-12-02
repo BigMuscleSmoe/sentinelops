@@ -18,6 +18,12 @@ contract), pk and sk, TTL on expires_at:
 
 The agent never reads the flags or demo tables (they hold the answer); this
 function does, and shows it: the visitor sees what was injected.
+
+Every read names its fields (a ProjectionExpression from the lists below), so
+none can fetch an incident's record (record_gz) or anything else the page
+doesn't show; demo/tests/test_projections.py pins each list. On the incidents
+table IAM enforces it too: the read role may read only these fields there, and
+only as a projection (infra/demo.tf, dynamodb:Attributes and dynamodb:Select).
 """
 
 import json
@@ -30,6 +36,10 @@ from typing import Any
 from sentinelops_core import trace as fmt
 
 SERVICE = "checkout-api"
+# Each read's fields. The incidents table's are the read role's whole allowance there (infra/demo.tf).
+STATE_FIELDS = ("state",)  # triage's state, as JSON; not its version
+LOCK_FIELDS = ("expires_at",)
+CHANGE_FIELDS = ("alarm", "state", "at", "incident")  # not the verdict
 # What an incident's list and detail need: everything but the record (record_gz, up to ~30 KB each).
 INCIDENT_FIELDS = (
     "incident",
@@ -47,6 +57,11 @@ INCIDENT_FIELDS = (
     "handoff_at",
     "remediation",
 )
+TRACE_FIELDS = ("sk", "at", "event", "expires_at")  # an event, its key and time (sentinelops_core.trace.read)
+TRACE_CHECK_FIELDS = ("pk", "expires_at")  # whether a first step is there and live
+FAULT_FIELDS = ("mode", "set_at", "expires_at")  # never the flag's overrides, the fault's details
+DEMO_FIELDS = ("sk", "n", "expires_at")  # a pause by its key, a count's n, the deploy pause's end
+BREAK_FIELDS = ("mode", "at", "fault_ends_at")
 BATCH_TRIES = 3
 
 
@@ -75,18 +90,17 @@ class Store:
     # --- the trigger's ---------------------------------------------------------------
 
     def service_state(self) -> dict[str, Any] | None:
-        item = self._get(self._t.incidents, {"pk": SERVICE, "sk": "state"})
-        return None if item is None else json.loads(item["state"])
+        item = self._get(self._t.incidents, {"pk": SERVICE, "sk": "state"}, STATE_FIELDS)
+        return None if item is None or "state" not in item else json.loads(item["state"])
 
     def lock(self) -> dict[str, Any] | None:
-        return self._get(self._t.incidents, {"pk": "global", "sk": "lock"}, "expires_at")
+        return self._get(self._t.incidents, {"pk": "global", "sk": "lock"}, LOCK_FIELDS)
 
     def incident(self, incident_id: str) -> dict[str, Any] | None:
-        return self._get(self._t.incidents, {"pk": SERVICE, "sk": f"incident#{incident_id}"}, *INCIDENT_FIELDS)
+        return self._get(self._t.incidents, {"pk": SERVICE, "sk": f"incident#{incident_id}"}, INCIDENT_FIELDS)
 
     def incidents_since(self, since: datetime, page: int = 25) -> Iterable[dict[str, Any]]:
         """Each incident opened since then, newest first, a page at a time (read only as far as asked)."""
-        names = {f"#f{i}": name for i, name in enumerate(INCIDENT_FIELDS)}
         request: dict[str, Any] = {
             "TableName": self._t.incidents,
             "KeyConditionExpression": "pk = :pk AND sk BETWEEN :lo AND :hi",
@@ -95,8 +109,7 @@ class Store:
                 ":lo": {"S": f"incident#{SERVICE}-{since.astimezone(UTC):%Y%m%dT%H%M%SZ}"},
                 ":hi": {"S": f"incident#{SERVICE}-~"},
             },
-            "ProjectionExpression": ", ".join(names),
-            "ExpressionAttributeNames": names,
+            **projection(INCIDENT_FIELDS),
             "ScanIndexForward": False,
             "Limit": page,
         }
@@ -113,6 +126,7 @@ class Store:
             self._t.incidents,
             "pk = :pk AND sk BETWEEN :lo AND :hi",
             {":pk": {"S": SERVICE}, ":lo": {"S": f"change#{fmt.iso(start)}"}, ":hi": {"S": f"change#{fmt.iso(end)}~"}},
+            CHANGE_FIELDS,
         )
 
     # --- the trace ---------------------------------------------------------------------
@@ -128,14 +142,14 @@ class Store:
         found: set[str] = set()
         for start in range(0, len(ids), 100):
             keys = [{"pk": {"S": i}, "sk": {"S": fmt.agent_key(1)}} for i in ids[start : start + 100]]
-            for item in self._batch(self._t.trace, keys, "pk", "expires_at"):
+            for item in self._batch(self._t.trace, keys, TRACE_CHECK_FIELDS):
                 if _live(item, now):
                     found.add(item["pk"])
         return found
 
     def trace(self, incident_id: str, now: datetime) -> list[tuple[str, str, Any]]:
         """The incident's events in key order, (sk, at, event), each checked against its model; none if its first expired."""
-        items = self._query(self._t.trace, "pk = :pk", {":pk": {"S": incident_id}}, raw=True)
+        items = self._query(self._t.trace, "pk = :pk", {":pk": {"S": incident_id}}, TRACE_FIELDS, raw=True)
         kept = [item for item in items if _live(plain_item(item), now)]
         if not kept or kept[0]["sk"]["S"] != fmt.agent_key(1):
             return []
@@ -145,7 +159,7 @@ class Store:
 
     def fault(self) -> dict[str, Any] | None:
         """The controller's live fault: its mode and times only."""
-        return self._get(self._t.flags, {"flag": "active"}, "mode", "set_at", "expires_at")
+        return self._get(self._t.flags, {"flag": "active"}, FAULT_FIELDS)
 
     def demo(self, day: str, month: str) -> dict[str, dict[str, Any]]:
         """The pause items and the day's and month's counts, by sk."""
@@ -153,7 +167,7 @@ class Store:
             {"pk": {"S": pk}, "sk": {"S": sk}}
             for pk, sk in (("pause", "manual"), ("pause", "deploy"), ("count", f"day#{day}"), ("count", f"month#{month}"))
         ]
-        return {item["sk"]: item for item in self._batch(self._t.demo, keys)}
+        return {item["sk"]: item for item in self._batch(self._t.demo, keys, DEMO_FIELDS)}
 
     def breaks(self, start: datetime, end: datetime) -> list[dict[str, Any]]:
         """The demo's breaks started from start to end, oldest first."""
@@ -161,20 +175,25 @@ class Store:
             self._t.demo,
             "pk = :pk AND sk BETWEEN :lo AND :hi",
             {":pk": {"S": "break"}, ":lo": {"S": fmt.iso(start)}, ":hi": {"S": fmt.iso(end)}},
+            BREAK_FIELDS,
         )
 
-    # --- DynamoDB ----------------------------------------------------------------------
+    # --- DynamoDB: every read with its fields named --------------------------------------
 
-    def _get(self, table: str, key: Mapping[str, str], *fields: str) -> dict[str, Any] | None:
-        request: dict[str, Any] = {"TableName": table, "Key": {k: {"S": v} for k, v in key.items()}}
-        if fields:
-            names = {f"#f{i}": name for i, name in enumerate(fields)}
-            request |= {"ProjectionExpression": ", ".join(names), "ExpressionAttributeNames": names}
+    def _get(self, table: str, key: Mapping[str, str], fields: tuple[str, ...]) -> dict[str, Any] | None:
+        request: dict[str, Any] = {"TableName": table, "Key": {k: {"S": v} for k, v in key.items()}, **projection(fields)}
         item = self._db.get_item(**request).get("Item")
         return None if item is None else plain_item(item)
 
-    def _query(self, table: str, condition: str, values: dict[str, Any], raw: bool = False) -> list[dict[str, Any]]:
-        request: dict[str, Any] = {"TableName": table, "KeyConditionExpression": condition, "ExpressionAttributeValues": values}
+    def _query(
+        self, table: str, condition: str, values: dict[str, Any], fields: tuple[str, ...], raw: bool = False
+    ) -> list[dict[str, Any]]:
+        request: dict[str, Any] = {
+            "TableName": table,
+            "KeyConditionExpression": condition,
+            "ExpressionAttributeValues": values,
+            **projection(fields),
+        }
         items: list[dict[str, Any]] = []
         while True:
             found = self._db.query(**request)
@@ -183,11 +202,8 @@ class Store:
                 return items if raw else [plain_item(item) for item in items]
             request["ExclusiveStartKey"] = found["LastEvaluatedKey"]
 
-    def _batch(self, table: str, keys: list[dict[str, Any]], *fields: str) -> list[dict[str, Any]]:
-        request: dict[str, Any] = {"Keys": keys}
-        if fields:
-            names = {f"#f{i}": name for i, name in enumerate(fields)}
-            request |= {"ProjectionExpression": ", ".join(names), "ExpressionAttributeNames": names}
+    def _batch(self, table: str, keys: list[dict[str, Any]], fields: tuple[str, ...]) -> list[dict[str, Any]]:
+        request: dict[str, Any] = {"Keys": keys, **projection(fields)}
         items: list[dict[str, Any]] = []
         for _ in range(BATCH_TRIES):
             found = self._db.batch_get_item(RequestItems={table: request})
@@ -195,8 +211,16 @@ class Store:
             left = found.get("UnprocessedKeys", {}).get(table)
             if not left:
                 return [plain_item(item) for item in items]
-            request = left
+            request = left  # its Keys, with the projection and names DynamoDB hands back as sent
         raise RuntimeError("BatchGetItem left keys unprocessed")
+
+
+def projection(fields: tuple[str, ...]) -> dict[str, Any]:
+    """A read's ProjectionExpression: these fields only, each by a placeholder (some, like state, are reserved words)."""
+    if not fields:
+        raise ValueError("a read names its fields")
+    names = {f"#f{i}": name for i, name in enumerate(fields)}
+    return {"ProjectionExpression": ", ".join(names), "ExpressionAttributeNames": names}
 
 
 def _live(item: Mapping[str, Any], now: datetime) -> bool:
