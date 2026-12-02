@@ -2,9 +2,12 @@ terraform {
   required_version = ">= 1.11"
 
   required_providers {
+    # 6.69.0 or later for aws_pricingplanmanager_subscription (the site's
+    # flat-rate plan); 6.73.0 the newest out 14 days on 2026-12-01. Patches
+    # only: a minor upgrade is its own change, with a plan showing nothing else.
     aws = {
       source  = "hashicorp/aws"
-      version = "~> 6.27"
+      version = "~> 6.73.0"
     }
     archive = {
       source  = "hashicorp/archive"
