@@ -35,6 +35,25 @@ jobs:
       - run: uv sync --locked
       - run: uv run pytest -q
 
+  # The page and its edge functions: the types, the CloudFront Functions run as
+  # CloudFront runs them (Node's own test runner), and the build. npm ci keeps
+  # to the lockfile, and .npmrc runs no install scripts.
+  test-web:
+    name: test (web)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run test:edge
+      - run: npm run build
+
   # PRs get no AWS credentials: the OIDC trust only accepts refs/heads/main.
   check:
     if: github.event_name == 'pull_request'
@@ -57,7 +76,7 @@ jobs:
 
   # Skipped until bootstrap has run and its outputs are set as repo variables.
   deploy:
-    needs: test
+    needs: [test, test-web]
     if: github.event_name == 'push' && vars.AWS_DEPLOY_ROLE_ARN != ''
     runs-on: ubuntu-latest
     permissions:
@@ -125,6 +144,17 @@ jobs:
       - name: Build the runbook sections
         working-directory: .
         run: python3 tools/build_runbooks.py
+
+      # The page, which the job publishes after the apply: built before
+      # anything changes, so a build that fails leaves the stack as it was.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+      - name: Build the page
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
 
       - run: terraform fmt -check -recursive
       - run: terraform init -input=false -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
@@ -194,3 +224,100 @@ jobs:
           kb_id=$(terraform -chdir=../infra output -raw runbooks_knowledge_base_id)
           ds_id=$(terraform -chdir=../infra output -raw runbooks_data_source_id)
           uv run --locked python ingest_runbooks.py --knowledge-base-id "$kb_id" --data-source-id "$ds_id"
+
+      # The page (web/dist/, built above) to the site's bucket: the hashed
+      # assets first, cached a year, then the rest (index.html, the icon), sent
+      # no-cache: browsers revalidate each visit and the edge keeps them 1 s
+      # (CachingOptimized's minimum TTL), so no invalidation is needed. Files
+      # gone from the build are deleted. review.html, the mockup's local review
+      # page, is never published: the site's own headers would refuse its
+      # iframes and inline script (web/edge/viewer-request.js). Prints a count.
+      - name: Publish the page
+        run: |
+          bucket=$(terraform output -raw site_bucket)
+          aws s3 sync ../web/dist/assets "s3://${bucket}/assets" --delete --only-show-errors \
+            --cache-control "public, max-age=31536000, immutable"
+          aws s3 sync ../web/dist "s3://${bucket}" --delete --only-show-errors \
+            --exclude "assets/*" --exclude "review.html" --cache-control "no-cache"
+          echo "published: $(aws s3 ls "s3://${bucket}" --recursive | wc -l) files"
+
+      # The site as a visitor's browser reaches it, through CloudFront: the
+      # page with its security headers; the read function's live document,
+      # through OAC; the break function's 400 for no such mode, its body signed
+      # (x-amz-content-sha256) so OAC passes it on, which reads and writes
+      # nothing; the edge's own 400 without that header, 404 for a path it
+      # doesn't serve, and 405 for a method; and on CloudFront's own runtime
+      # (TestFunction), a client's x-sentinelops-viewer replaced by the
+      # viewer's address. A new distribution's name can take minutes to
+      # resolve. The URL is masked; prints statuses only.
+      - name: Smoke test the site
+        run: |
+          site="$(terraform output -raw site_url)"
+          host=${site#https://}
+          echo "::add-mask::${site}"
+          echo "::add-mask::${host%/}"
+          call() {  # method, path, curl's other arguments: the status; body.out, head.out
+            local method=$1 path=$2
+            shift 2
+            curl -sS -X "$method" -o body.out -D head.out -w '%{http_code}' "$@" "${site}${path#/}" || echo 000
+          }
+          for attempt in $(seq 1 20); do
+            status=$(call GET /)
+            [ "$status" = 200 ] && break
+            echo "attempt $attempt: HTTP $status"
+            sleep 15
+          done
+          echo "GET /: HTTP $status"
+          [ "$status" = 200 ]
+          grep -q '<div id="root"></div>' body.out
+          grep -qi "^content-security-policy: default-src 'none';.*frame-ancestors 'none'" head.out
+          grep -qi '^x-content-type-options: nosniff' head.out
+          grep -qi '^x-frame-options: DENY' head.out
+          grep -qi '^referrer-policy: no-referrer' head.out
+          grep -qi '^strict-transport-security: max-age=31536000' head.out
+
+          for attempt in 1 2 3 4 5 6; do
+            status=$(call GET /api/live)
+            [ "$status" = 200 ] && break
+            echo "attempt $attempt: HTTP $status"
+            sleep 10
+          done
+          echo "GET /api/live: HTTP $status"
+          [ "$status" = 200 ]
+          jq -e '.v == 1 and (.demo.phase | type == "string")' body.out > /dev/null
+          grep -qi "^content-security-policy: default-src 'none'" head.out
+
+          body='{"mode":"none"}'
+          sha=$(printf '%s' "$body" | sha256sum | cut -d' ' -f1)
+          status=$(call POST /api/break -H "content-type: application/json" -H "x-amz-content-sha256: ${sha}" --data "$body")
+          echo "POST /api/break, no such mode, signed: HTTP $status"
+          [ "$status" = 400 ]
+          jq -e '. == {"error": "invalid"}' body.out > /dev/null
+          status=$(call POST /api/break -H "content-type: application/json" --data "$body")
+          echo "POST /api/break, no SHA-256: HTTP $status"
+          [ "$status" = 400 ]
+          jq -e '. == {"error": "invalid"}' body.out > /dev/null
+          status=$(call GET /api/nothing)
+          echo "GET /api/nothing: HTTP $status"
+          [ "$status" = 404 ]
+          jq -e '. == {"error": "not_found"}' body.out > /dev/null
+          status=$(call DELETE /api/live)
+          echo "DELETE /api/live: HTTP $status"
+          [ "$status" = 405 ]
+          jq -e '. == {"error": "method"}' body.out > /dev/null
+          grep -qi '^allow: GET, HEAD' head.out
+
+          cat > event.json <<'EOF'
+          {"version": "1.0", "context": {"eventType": "viewer-request"}, "viewer": {"ip": "198.51.100.7"},
+           "request": {"method": "POST", "uri": "/api/break", "querystring": {"q": {"value": "1"}}, "cookies": {"c": {"value": "1"}},
+                       "headers": {"x-sentinelops-viewer": {"value": "192.0.2.66"},
+                                   "x-amz-content-sha256": {"value": "0000000000000000000000000000000000000000000000000000000000000000"}}}}
+          EOF
+          name=sentinelops-site-viewer-request
+          etag=$(aws cloudfront describe-function --name "$name" --stage LIVE --query ETag --output text)
+          aws cloudfront test-function --name "$name" --if-match "$etag" --stage LIVE \
+            --event-object fileb://event.json --query TestResult --output json > tested.json
+          jq -e '(.FunctionErrorMessage // "") == ""' tested.json > /dev/null
+          jq -r .FunctionOutput tested.json | jq -e '.request.headers["x-sentinelops-viewer"].value == "198.51.100.7"
+            and .request.querystring == {} and .request.cookies == {}' > /dev/null
+          echo "the edge function, on CloudFront: a forged x-sentinelops-viewer replaced"

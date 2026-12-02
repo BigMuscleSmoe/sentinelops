@@ -226,8 +226,11 @@ test("the incident pattern is the contract's, and every file the build copies to
   for (const uri of ["/", "/index.html", ...files.filter((f) => !LOCAL_ONLY.includes(f)).map((f) => `/${f}`)]) {
     assert.equal(passed("GET", uri).statusCode, undefined, uri);
   }
+  // What isn't served isn't published: the deploy's sync leaves each out.
+  const deploy = readFileSync(new URL("../../.github/workflows/deploy.yml", import.meta.url), "utf8");
   for (const name of LOCAL_ONLY.filter((f) => files.includes(f))) {
     assert.equal(passed("GET", `/${name}`).statusCode, 404, name);
+    assert.ok(deploy.includes(`--exclude "${name}"`), `the sync publishes ${name}`);
   }
 });
 
