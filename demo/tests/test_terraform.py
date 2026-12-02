@@ -127,13 +127,17 @@ def test_the_break_function_outlasts_its_controller_call_inside_cloudfronts_wait
     assert connect + read + 5 <= timeout <= 30  # 5 s for the reads and two transactions; CloudFront waits 30 s
 
 
-def test_both_urls_take_sigv4_only_and_nothing_grants_an_invoke_yet() -> None:
+def test_both_urls_take_sigv4_only_and_grant_an_invoke_only_to_the_sites_distribution() -> None:
     for name in ("demo_read", "demo_break"):
         url = block(f'resource "aws_lambda_function_url" "{name}"')
         assert 'authorization_type = "AWS_IAM"' in url and "cors" not in url
+    # Every grant naming either function is site.tf's four: test_site.py pins them.
     for path in INFRA.glob("*.tf"):
         text = path.read_text(encoding="utf-8")
-        assert "aws_lambda_permission" not in text or not re.search(r"demo_(read|break)", text), path.name
+        grants = re.findall(r'^resource "aws_lambda_permission" "(\w+)" \{\n(.*?)\n\}$', text, re.M | re.S)
+        for name, body in grants:
+            if re.search(r"demo_(read|break)", body):
+                assert path.name == "site.tf" and name.startswith("site_"), (path.name, name)
     outputs = (INFRA / "outputs.tf").read_text(encoding="utf-8")
     assert "aws_lambda_function_url.demo_read.function_url" in outputs
     assert "aws_lambda_function_url.demo_break.function_url" in outputs

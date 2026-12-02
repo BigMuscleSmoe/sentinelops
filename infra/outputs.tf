@@ -53,12 +53,28 @@ output "remediation_alias_arn" {
   value = aws_lambda_alias.remediation_live.arn
 }
 
-# The demo's function URLs: SigV4 only, for the deploy's smoke test now and
-# evening 5's distribution.
+# The demo's function URLs: SigV4 only, for the deploy's direct smoke test;
+# the site's distribution reaches them through OAC (site.tf).
 output "demo_read_url" {
   value = aws_lambda_function_url.demo_read.function_url
 }
 
 output "demo_break_url" {
   value = aws_lambda_function_url.demo_break.function_url
+}
+
+# The site (site.tf): what the deploy job syncs to and invalidates, and where
+# its edge smoke test sends requests. The URL is no secret, but it stays out of
+# the public Actions logs until Phase 6 links it.
+output "site_bucket" {
+  value = aws_s3_bucket.site.id
+}
+
+output "site_distribution_id" {
+  value = aws_cloudfront_distribution.site.id
+}
+
+output "site_url" {
+  value     = "https://${aws_cloudfront_distribution.site.domain_name}/"
+  sensitive = true
 }

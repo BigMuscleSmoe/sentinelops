@@ -5,10 +5,10 @@
 # fault controller for the break. One package for both (demo/build_demo.py),
 # each with its own handler, role, log group, and URL.
 #
-# The URLs take only SigV4 (AWS_IAM). No resource policy grants anyone an
-# invoke yet, so only this account's principals whose own policies allow it
-# can call them; evening 5's distribution gets CloudFront's grant (OAC), and
-# nothing else ever does.
+# The URLs take only SigV4 (AWS_IAM). Their resource policies grant only
+# CloudFront, for the site's distribution alone (site.tf, through OAC); besides
+# that, only this account's principals whose own policies allow it can call
+# them (the deploy role's smoke test).
 #
 # KILL SWITCH (the plan's): the pause item (pk "pause", sk "manual") refuses
 # every break with "paused", and the page shows it; behind it, reserved
