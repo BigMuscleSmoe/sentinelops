@@ -34,7 +34,9 @@ from typing import Any
 
 from botocore.exceptions import ClientError
 
-from sentinelops_demo.documents import FAULT
+# Only the store, not documents: the deploy runs this with a plain python, and
+# documents imports the commit hooks' commit_scan, which only pytest's path and
+# the functions' package hold (a test runs it as the deploy does).
 from sentinelops_demo.store import projection
 
 DEMO_TABLE = "sentinelops-demo"
@@ -42,6 +44,7 @@ FLAGS_TABLE = "sentinelops-checkout-flags"
 PAUSE_KEY = {"pk": {"S": "pause"}, "sk": {"S": "deploy"}}
 FLAG_KEY = {"flag": {"S": "active"}}
 
+FAULT = timedelta(seconds=390)  # the controller's fault life: documents.FAULT (a test pins them equal)
 LENGTH = timedelta(minutes=15)  # a pause's life from each write
 IN_FLIGHT = timedelta(seconds=25)  # the break function's timeout (infra/demo.tf): a call past its claim has ended by then
 FLAG_CACHE = timedelta(seconds=5)  # checkout-api reads the flag through a 2 s cache

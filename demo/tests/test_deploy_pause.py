@@ -5,8 +5,12 @@ On the fake tables with the real break function and the real controller
 live, and a fault is the controller's own flag.
 """
 
+import os
 import re
+import subprocess
+import sys
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import deploy_pause
 from fakes import TABLES, n, s
@@ -173,6 +177,14 @@ def test_its_numbers_and_names_are_the_stacks() -> None:
     timeout = int(re.search(r"^  timeout = (\d+)$", block('resource "aws_lambda_function" "demo_break"'), re.M).group(1))  # type: ignore[union-attr]
     assert deploy_pause.IN_FLIGHT == timedelta(seconds=timeout)
     # The longest fault is the controller's: the read function's and the break function's own figure.
-    assert deploy_pause.FAULT is documents.FAULT
+    assert deploy_pause.FAULT == documents.FAULT
     # The pause the script writes is the one both functions read.
     assert deploy_pause.PAUSE_KEY == {"pk": {"S": "pause"}, "sk": {"S": "deploy"}}
+
+
+def test_it_runs_as_the_deploy_runs_it_a_plain_python_in_demo_with_no_test_paths() -> None:
+    # pytest's pythonpath (., ../.githooks) is in this process, not the child's: an import only
+    # the tests can see fails here, as it failed CI #60's pause step.
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    done = subprocess.run([sys.executable, "deploy_pause.py"], cwd=Path(deploy_pause.__file__).parent, env=env, capture_output=True, text=True, timeout=60)
+    assert (done.returncode, done.stdout.strip(), done.stderr) == (2, deploy_pause.USAGE, "")
