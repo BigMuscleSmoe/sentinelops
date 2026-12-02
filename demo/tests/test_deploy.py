@@ -40,9 +40,9 @@ def test_the_page_is_built_before_the_apply_and_published_after_it() -> None:
     apply = DEPLOY.index("      - run: terraform apply -input=false -auto-approve")
     assert DEPLOY.index("      - name: Build the page") < apply < DEPLOY.index("      - name: Publish the page")
     publish = step("Publish the page")
-    # Assets first, so a published index.html never names a missing one; the mockup's review page never.
+    # Assets first, so a published index.html never names a missing one.
     assert publish.index('"s3://${bucket}/assets"') < publish.index('"s3://${bucket}" --delete')
-    assert '--exclude "assets/*" --exclude "review.html"' in publish
+    assert '--exclude "assets/*" --cache-control "no-cache"' in publish
     assert '--cache-control "public, max-age=31536000, immutable"' in publish and '--cache-control "no-cache"' in publish
     assert publish.count("--only-show-errors") == 2
 
@@ -79,5 +79,5 @@ def test_the_deploy_waits_for_the_web_tests() -> None:
     assert "    needs: [test, test-web]" in text
     web = text[text.index("  test-web:") : text.index("  # PRs get no AWS credentials")]
     assert "name: test (web)" in web and 'node-version: "26"' in web
-    for command in ("npm ci", "npm run typecheck", "npm run test:edge", "npm run build"):
+    for command in ("npm ci", "npm run typecheck", "npm test", "npm run test:edge", "npm run build"):
         assert f"      - run: {command}" in web, command

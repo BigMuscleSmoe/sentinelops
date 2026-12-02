@@ -212,25 +212,14 @@ test("both functions send the same headers, the CSP csp.ts's with frame-ancestor
   assert.equal(relayed.headers["content-security-policy"].value, `${CSP}; frame-ancestors 'none'`);
 });
 
-// Built but never deployed: the mockup's review page, which frames the page and
-// runs an inline script, both refused by the site's own headers. Evening 6
-// deletes it with the mockup.
-const LOCAL_ONLY = ["review.html"];
-
 test("the incident pattern is the contract's, and every file the build copies to the root is served", () => {
   const contract = readFileSync(new URL("../src/api/contract.ts", import.meta.url), "utf8");
   const id = contract.match(/export const INCIDENT_ID = \/\^(.+)\$\/;/)[1];
   const fn = readFileSync(new URL("viewer-request.js", import.meta.url), "utf8");
   assert.ok(fn.includes(`var INCIDENT = /^\\/api\\/incidents\\/${id}$/;`), id);
   const files = readdirSync(new URL("../public/", import.meta.url));
-  for (const uri of ["/", "/index.html", ...files.filter((f) => !LOCAL_ONLY.includes(f)).map((f) => `/${f}`)]) {
+  for (const uri of ["/", "/index.html", ...files.map((f) => `/${f}`)]) {
     assert.equal(passed("GET", uri).statusCode, undefined, uri);
-  }
-  // What isn't served isn't published: the deploy's sync leaves each out.
-  const deploy = readFileSync(new URL("../../.github/workflows/deploy.yml", import.meta.url), "utf8");
-  for (const name of LOCAL_ONLY.filter((f) => files.includes(f))) {
-    assert.equal(passed("GET", `/${name}`).statusCode, 404, name);
-    assert.ok(deploy.includes(`--exclude "${name}"`), `the sync publishes ${name}`);
   }
 });
 

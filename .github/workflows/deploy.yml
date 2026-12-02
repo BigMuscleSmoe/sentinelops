@@ -51,6 +51,7 @@ jobs:
           node-version: "26"
       - run: npm ci
       - run: npm run typecheck
+      - run: npm test
       - run: npm run test:edge
       - run: npm run build
 
@@ -239,16 +240,14 @@ jobs:
       # assets first, cached a year, then the rest (index.html, the icon), sent
       # no-cache: browsers revalidate each visit and the edge keeps them 1 s
       # (CachingOptimized's minimum TTL), so no invalidation is needed. Files
-      # gone from the build are deleted. review.html, the mockup's local review
-      # page, is never published: the site's own headers would refuse its
-      # iframes and inline script (web/edge/viewer-request.js). Prints a count.
+      # gone from the build are deleted. Prints a count.
       - name: Publish the page
         run: |
           bucket=$(terraform output -raw site_bucket)
           aws s3 sync ../web/dist/assets "s3://${bucket}/assets" --delete --only-show-errors \
             --cache-control "public, max-age=31536000, immutable"
           aws s3 sync ../web/dist "s3://${bucket}" --delete --only-show-errors \
-            --exclude "assets/*" --exclude "review.html" --cache-control "no-cache"
+            --exclude "assets/*" --cache-control "no-cache"
           echo "published: $(aws s3 ls "s3://${bucket}" --recursive | wc -l) files"
 
       # The site as a visitor's browser reaches it, through CloudFront: the
