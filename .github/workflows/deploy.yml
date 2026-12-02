@@ -158,6 +158,16 @@ jobs:
 
       - run: terraform fmt -check -recursive
       - run: terraform init -input=false -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+      # No visitor's break during the deploy: a bad_deploy's fault makes /health
+      # report 1.43.0, failing checkout-api's smoke test. Pauses breaks (the
+      # demo table's pause/deploy item, which the break function refuses on),
+      # waits out a break already past its claim and any live fault (7 minutes
+      # at most), then pauses 15 minutes from here; a fault no break could have
+      # set fails the step, before the apply. Times only, never the mode.
+      - name: Pause breaks and wait out any fault
+        working-directory: demo
+        run: uv run --locked python deploy_pause.py pause
+
       # Federation's IDs for the runtime and the GitHub App's for the
       # remediation flow, each one line of JSON: masked here, and sensitive in
       # Terraform, so no plan prints them. Required: either unset, the apply
@@ -321,3 +331,10 @@ jobs:
           jq -r .FunctionOutput tested.json | jq -e '.request.headers["x-sentinelops-viewer"].value == "198.51.100.7"
             and .request.querystring == {} and .request.cookies == {}' > /dev/null
           echo "the edge function, on CloudFront: a forged x-sentinelops-viewer replaced"
+
+      # Breaks reopen once the deploy has passed every check. A job that fails
+      # before here leaves the pause to end by itself (15 minutes from its
+      # write); the kill switch (pause/manual) is never touched.
+      - name: Reopen breaks
+        working-directory: demo
+        run: uv run --locked python deploy_pause.py clear

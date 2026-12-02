@@ -57,8 +57,21 @@ def test_the_site_smoke_test_masks_the_url_prints_statuses_only_and_fails_on_any
         assert f'[ "$status" = {status} ]' in smoke, status
     assert '-H "x-amz-content-sha256: ${sha}"' in smoke
     assert "frame-ancestors 'none'" in smoke and '"x-sentinelops-viewer"].value == "198.51.100.7"' in smoke
-    # The site's check comes last, so a failure there holds up nothing else.
+    # The site's check comes after everything else the deploy does, so a failure there holds up nothing.
     assert DEPLOY.index("      - name: Smoke test the site") > DEPLOY.index("      - name: Ingest the runbooks")
+
+
+def test_the_deploy_pauses_breaks_just_before_the_apply_and_reopens_them_last() -> None:
+    init = DEPLOY.index('      - run: terraform init -input=false -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"')
+    pause = DEPLOY.index("      - name: Pause breaks and wait out any fault")
+    apply = DEPLOY.index("      - run: terraform apply -input=false -auto-approve")
+    assert init < pause < apply < DEPLOY.index("      - name: Smoke test checkout-api")
+    assert DEPLOY[pause + 1 : pause + 3] == ["        working-directory: demo", "        run: uv run --locked python deploy_pause.py pause"]
+    # Nothing runs between the wait and the apply: no time for a fault to start unwatched.
+    assert [line for line in DEPLOY[pause + 3 : apply] if line.strip() and not line.strip().startswith("#")] == []
+    # The last step, run only when every earlier one passed: a failed deploy leaves the pause to end by itself.
+    last = max(i for i, line in enumerate(DEPLOY) if line.startswith("      - "))
+    assert DEPLOY[last:] == ["      - name: Reopen breaks", "        working-directory: demo", "        run: uv run --locked python deploy_pause.py clear"]
 
 
 def test_the_deploy_waits_for_the_web_tests() -> None:

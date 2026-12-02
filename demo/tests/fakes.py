@@ -117,6 +117,15 @@ class FakeDynamoDB:
         self.put(table, copy.deepcopy(item))
         return {}
 
+    def delete_item(self, **params: Any) -> dict[str, Any]:
+        """Unconditional, as the deploy's pause clears its own item; a missing item is no error, as in DynamoDB."""
+        table = params["TableName"]
+        self._check("DeleteItem", params, table)
+        assert "ConditionExpression" not in params
+        key = params["Key"]
+        self.items[table] = [i for i in self.items[table] if any(i.get(k) != key.get(k) for k in KEYS[table])]
+        return {}
+
     def transact_write_items(self, **params: Any) -> dict[str, Any]:
         """All or nothing, as DynamoDB: each action's condition read before any write; one reason per action."""
         self._check("TransactWriteItems", params, "*")
