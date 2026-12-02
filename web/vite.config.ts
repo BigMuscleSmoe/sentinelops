@@ -1,27 +1,10 @@
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { CSP } from "./csp";
 
-// The page's Content-Security-Policy. Deployed, a viewer-response CloudFront
-// Function sends it as a header, with frame-ancestors 'none' added (a meta tag
-// can't carry that directive), beside nosniff, Referrer-Policy, X-Frame-Options
-// DENY, and HSTS (custom response headers policies need the Business plan).
-// The built page carries it as a meta tag too, so a local preview runs under
-// the same rules. Trusted Types make any string written to an HTML sink throw,
-// so text can't become markup anywhere on the page.
-export const CSP = [
-  "default-src 'none'",
-  "script-src 'self'",
-  "style-src 'self'",
-  "img-src 'self'",
-  "connect-src 'self'",
-  "base-uri 'none'",
-  "form-action 'none'",
-  "object-src 'none'",
-  "require-trusted-types-for 'script'",
-  "trusted-types 'none'",
-].join("; ");
-
+// The page's CSP (csp.ts) as a meta tag in the built page, so a local preview
+// runs under the rules the edge sends as a header.
 function cspMeta(): Plugin {
   return {
     name: "csp-meta",

@@ -9,14 +9,18 @@
 //   GET  /api/incidents/{id}    IncidentDetail max-age=2 while open, 300 once closed
 //   POST /api/break             BreakAnswer    no-store
 //
-// Edge rules (a CloudFront Function, before any cache or function):
+// Edge rules (a CloudFront Function, before any cache or function; web/edge/):
 // - Any other path is 404, any other method 405, each with an ErrorBody.
-// - The query string and cookies are dropped on /api/*, so they never reach a
-//   function or a cache key.
+// - The query string and cookies are dropped on every path, so they never
+//   reach a function, the bucket, or a cache key.
 // - POST /api/break needs Content-Type application/json, a body of at most 64
-//   bytes, and x-amz-content-sha256 (the body's SHA-256, hex), which OAC needs.
-// - The plan's per-IP rule blocks an address past 1,000 requests in 5 minutes.
-// - Every response gets the security headers (the CSP in vite.config.ts).
+//   bytes, and x-amz-content-sha256 (the body's SHA-256, lowercase hex), which
+//   OAC needs; without that header the edge answers 400 "invalid".
+// - The viewer's address reaches the break function only in
+//   x-sentinelops-viewer, which the edge sets, replacing any the client sent.
+// - The plan's per-IP rule blocks an address past 1,000 requests in 5 minutes
+//   (WAF's own 403, not an ErrorBody).
+// - Every response gets the security headers (the CSP in web/csp.ts).
 //
 // Text rules, both sides:
 // - Every string that holds model output, a tool's result, log text, or code is

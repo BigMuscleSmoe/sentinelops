@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit -p .",
+    "test:edge": "node --test edge/edge.test.mjs",
     "build": "tsc --noEmit -p . && vite build",
     "preview": "vite preview"
   },
