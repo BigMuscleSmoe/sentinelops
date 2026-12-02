@@ -1,10 +1,10 @@
 # Architecture
 
-**What's built and what isn't.** Built and running: the demo service, the trigger, the agent on AgentCore Runtime with its five tools behind Gateway, runbook search on a Bedrock knowledge base, the remediation flow that opens a draft PR, and the eval harness. Designed here but not built yet: code execution, the live trace, and the frontend. Each of those sections says so in its heading.
+**What's built and what isn't.** Built and running: the demo service, the trigger, the agent on AgentCore Runtime with its five tools behind Gateway, runbook search on a Bedrock knowledge base, the remediation flow that opens a draft PR, the live trace, the demo page with its break button, and the eval harness. Designed here but not built yet: code execution, which its section says in its heading. The page runs on CloudFront's default address; it gets a public link in Phase 6.
 
 ## Design goals
 
-1. **The agent's reasoning must be visible.** A black box that says "fixed it" is worthless as a demo and worse in production. Every tool call, every intermediate thought, streams to the UI (Phase 5). Until then, each run's whole record is stored with its incident.
+1. **The agent's reasoning must be visible.** A black box that says "fixed it" is worthless as a demo and worse in production. Every tool call and every intermediate thought is written to a trace that the page shows as the run happens, and each run's whole record is stored with its incident.
 2. **The agent cannot change production.** It reads, it reasons, it proposes. A human merges.
 3. **Idle cost near zero.** Everything serverless or scaled to zero, except the demo service itself.
 4. **Bounded execution.** Hard caps on tool calls, tokens, and wall-clock time per incident.
@@ -25,7 +25,7 @@ A deliberately small Lambda-backed API standing in for a real service. It has a 
 
 `downstream_timeout` matters most. It's the one where the correct answer is "this isn't my service's problem," and an agent that confidently blames the wrong component fails the test.
 
-`memory_leak` takes ~20 minutes to develop, which is too slow for a live click. It's planned as a synthesized recording for the eval only; the demo button (Phase 5) will offer the other three.
+`memory_leak` takes ~20 minutes to develop, which is too slow for a live click. It's planned as a synthesized recording for the eval only; the demo's button offers the other three.
 
 There's no real database, so the fault injector has to produce the metric shapes the runbooks describe: for pool exhaustion, `pool_wait_time_ms` and latency rise before errors do. If the injected shape doesn't match the runbook, the agent is being tested against a lie.
 
@@ -43,7 +43,7 @@ A small Lambda between EventBridge and the agent. Every investigation, alarm-dri
 
 - **One investigation at a time.** Conditional write on a `lock` item in DynamoDB, with a 430 s TTL, past the runtime's 360 s maximum lifetime and the trigger's 410 s, so a crashed run can't hold it forever. If the lock is held, the new incident is stored as `busy`, with no run.
 - **Hourly cap.** The start times of the last hour's investigations, 20 at most. Past that, the incident is stored as `capped`, not investigated. The per-session guards don't protect against an alarm storm; this does.
-- **Triage, in code.** One incident item per service. An ALARM with no open incident is new: it opens one and starts a run. Another alarm during an open incident is a duplicate, and the same alarm again is flapping; both are recorded, and neither starts a run. The rule forwards OK events too, and an incident closes once every alarm has been OK for 10 minutes, or 60 minutes after it opened. So a fault's later alarms (the pool fault's latency and errors) and its re-fires (`bad_deploy`'s error alarm) never start a second run. Code, not a model: deterministic, testable, free, and alarm text can't steer it. The first design gave this to Nova Lite, which has no Bedrock quota here and would have been a model call outside the guard. A one-line summary for the timeline, which gives the UI something to show in the first seconds, will come from the alarms in code too (planned, Phase 5).
+- **Triage, in code.** One incident item per service. An ALARM with no open incident is new: it opens one and starts a run. Another alarm during an open incident is a duplicate, and the same alarm again is flapping; both are recorded, and neither starts a run. The rule forwards OK events too, and an incident closes once every alarm has been OK for 10 minutes, or 60 minutes after it opened. So a fault's later alarms (the pool fault's latency and errors) and its re-fires (`bad_deploy`'s error alarm) never start a second run. Code, not a model: deterministic, testable, free, and alarm text can't steer it. The first design gave this to Nova Lite, which has no Bedrock quota here and would have been a model call outside the guard. The timeline's one-line summary of each incident, which gives the page something to show in the first seconds, comes from the alarms in code too (the read function, below).
 
 Triage runs first, then the lock and the cap. The trigger then invokes AgentCore Runtime synchronously, a live run of the alarm that opened the incident, sent once and never retried. It stops the session, stores the answer (the Hypothesis, the run's numbers, and its whole record, gzipped) on the incident, and releases the lock. Timeouts nest, each outlasting the one inside it: the guard's 300 s, the runtime's 360 s maximum lifetime, the trigger's 370 s wait for the answer, the Lambda's 410 s (20 s past that wait and the 10 s handoff to the remediation flow), and the lock's 430 s (`trigger/tests/test_timeouts.py`). Lambda's automatic retries are off, so a failed trigger can't start a second investigation.
 
@@ -75,7 +75,7 @@ agent/
   sources.py           # labels each tool result (m1, l2, d1, r1) so evidence can cite it
   checker/             # recomputes each typed evidence item from the result it cites, in code
   evals/               # sweeps over recorded alarms, rubrics, audits, the pass bar, the CI gate
-  trace.py             # writes trace events to DynamoDB (Phase 5, not written yet)
+  run_trace.py         # writes one trace event per step to DynamoDB (trace is the standard library's name)
 ```
 
 `Hypothesis`, its patch, and the PR gate live in the shared project `core/` (`sentinelops_core/models.py`), beside the patch check (`patches.py`) and the release map (`releases.py`), so the agent and the remediation flow import one copy of each.
@@ -196,7 +196,7 @@ A Lambda durable function (`sentinelops-remediation`, Python 3.13, invoked by it
    A failed check records `rejected` with the check's name and opens nothing. Then the flow writes three things. The first is the fix branch, `sentinelops/fix-<version>-<module>`: one per release and file, never named for the fault. The second is one commit of the patched file. The third is a draft PR into the release branch. If a PR from that branch is already open, from an earlier incident, the new incident commits only if the file differs, then comments on that PR instead of opening a twin, so repeated breaks don't pile up identical PRs. Every write first looks for its own result (the branch by name, the file by its content, the PR and its comments by the incident's marker), since a step can run twice.
 3. **Wait for CI.** Every 60 s, up to 15 times, the flow reads one check on the branch's head, `test (services/checkout-api)`, until it passes or fails. The tests run in GitHub Actions on the PR, never in the flow.
 4. **Conclude.** If the check passed, the PR is marked ready for review. If it failed or never finished, a comment says so and the PR stays a draft.
-5. **Record.** The result goes on the incident as one map, `remediation`: `ready`, `checks_failed`, `checks_timeout`, `rejected`, `no_pr`, or `failed`, with the PR's number and URL. That record is the only notification, with no email; the frontend (Phase 5) will show it. The trigger notes its handoff in its own fields (`handoff`, `handoff_at`), so neither write can undo the other.
+5. **Record.** The result goes on the incident as one map, `remediation`: `ready`, `checks_failed`, `checks_timeout`, `rejected`, `no_pr`, or `failed`, with the PR's number and URL. That record is the only notification, with no email; the page shows it, with the flow's trace events while it runs. The trigger notes its handoff in its own fields (`handoff`, `handoff_at`), so neither write can undo the other.
 
 **The PR's text is built by code.** The title, the commit message, and every comment hold typed fields only: the incident, the alarm, the release, the file, the check. The body adds the model's free text, each field in its own fenced code block, so GitHub renders none of it as Markdown. Before that, code strips anything that would act on GitHub even outside a block:
 - every `@`, so nothing mentions anyone;
@@ -216,29 +216,53 @@ It's tested on 61 hostile strings, and rendered once through GitHub's `POST /mar
 - the execution's history and the flow's logs held nothing token-shaped;
 - CloudTrail showed two `kms:Sign` calls, both from the flow's role.
 
-### Live trace (planned, Phase 5)
+### Live trace (built, Phase 5)
 
-- `trace.py` writes each event to a DynamoDB `trace_events` table, keyed by incident ID and sequence number. There's one event per step (tool call started, tool result summary, reasoning, hypothesis), not one per token. Per-token `postToConnection` calls would mean hundreds of API calls per run for no visible benefit.
-- A DynamoDB Stream on that table drives a broadcaster Lambda that pushes each event to every open WebSocket connection. Connection IDs live in a `connections` table: written on `$connect`, deleted on `$disconnect`, with a TTL for connections that drop silently.
-- Only one investigation runs at a time, so there's no subscription routing: every viewer watches the current incident. A viewer who connects mid-run, or between runs, first gets the stored events for the latest incident replayed.
+- The agent writes one item per step to the `sentinelops-trace` table (`agent/run_trace.py`), keyed by incident and step: each model call's thinking and text, each tool call and its result, the citation and patch checks, and the answer or the limit that halted the run. The remediation flow writes its PR events there too: opened or same fix, each CI poll, ready or failed. Items expire after 7 days.
+- Writes are best effort and off the run's path: one worker thread, short timeouts, one try, never counted against a guard's limit. Nothing the model is sent changes, which the CI gate checks.
+- Every text is capped at 4,000 characters and scanned with the remediation flow's rules (the commit hooks' rules plus no ARN) before it's written. A field with a finding is stored as `[withheld: <rule>]`.
+- The page polls rather than holding a connection. It asks `GET /api/live` every 2 s while a break or run is live, every 20 s otherwise, and not at all in a hidden tab. CloudFront caches the document for 2 s or 15 s, so any number of viewers costs the read function at most one call per edge per period. The document carries the open incident's whole trace, so someone who arrives mid-run sees it from the start. The first design pushed events over WebSockets. Polling dropped the connections table, the stream's broadcaster, and reconnect logic, along with an endpoint that couldn't sit behind CloudFront's origin access control.
 
-### Frontend (`web/`; planned, Phase 5)
+### The demo page (`web/`, `demo/`; built, Phase 5)
 
-React 19 + Vite. One screen. Left pane: the incident timeline. Right pane: the live agent trace, one step at a time over API Gateway WebSockets.
+One CloudFront distribution sits in front of everything, on CloudFront's flat-rate Free plan, which has no overage charges. The browser holds no credentials and talks to one origin:
 
-The "Break the service" button is the demo. It has to be obvious, fast, and work without login. It lets the viewer pick one of the three live fault modes and calls a demo API that:
+- `/` and its assets come from a private S3 bucket, through origin access control (OAC).
+- `GET /api/live`, `/api/incidents`, and `/api/incidents/{id}` go to the read function's URL (IAM auth) through OAC, cached at the edge by the function's `Cache-Control`.
+- `POST /api/break` goes to the break function's URL (IAM auth) through OAC and is never cached. The page sends the body's SHA-256, which OAC needs.
+- A CloudFront Function at the viewer answers unknown paths and methods itself (404, 405) and drops query strings and cookies. It also sets the visitor's address in a header of its own, replacing any value the client sent. A second function adds the security headers: a strict CSP with Trusted Types, `nosniff`, `frame-ancestors 'none'`, `no-referrer`, and HSTS.
+- A WAF rate rule blocks any address that sends more than 1,000 requests in 5 minutes.
 
-- refuses if an investigation is running or the hourly cap is hit, and shows the current or latest run instead
-- limits each IP to one break per 10 minutes (DynamoDB counter with TTL). This is a speed bump, not protection, because IPs are cheap to rotate. The global lock and hourly cap are what bound spend.
-- sets the fault flag and fires a burst of traffic, so the alarm doesn't wait on the 1-minute synthetic generator
-- lets the fault clear itself: it expires after 390 s, when the burst ends
+The page is React 19, Vite, and Tailwind, on one screen: the break panel, the run (its steps, the diagnosis, what the agent did, the PR card), and the incident timeline. On a phone it's one column, and from 1024 px the timeline moves to the left. Every text the page shows, model output included, is rendered as text nodes only. A test renders 61 hostile strings in every field and finds no live markup.
 
-**Time to alarm.** Alarms use 10-second high-resolution periods on leading indicators (`pool_wait_time_ms` p99, error rate), so click-to-alarm targets under 60 seconds. Measured on 2026-10-27: 42 s for the pool fault and 36 s for the bad deploy. About 17 s of each is CloudWatch itself: an alarm changes state ~17 s after the end of the 10-second period that trips it, because EMF metrics arrive with Lambda's batched log delivery and the alarm evaluates every 10 s. The UI shows the metrics moving during that gap so it isn't dead air.
+**The read function** builds three documents from the incidents, trace, fault flag, and demo tables: the live view, the timeline, and one incident. Every read names its fields. On the incidents table IAM enforces that list too, so the function can't read a run's stored record even if its code changes. Each incident's one-line summary is built in code from its alarms and its answer, with no model call.
+
+**The break function** checks the limits in this order, and the first that applies refuses the break:
+1. **Paused:** the kill switch is on, or a deploy's pause.
+2. **Busy:** a fault is live, an incident is open, or the investigation lock is held. So a new break waits out the last one's 10 quiet minutes, and triage never counts it as a repeat.
+3. **Per visitor:** one break every 20 minutes, and 3 a day.
+4. **Global:** 20 breaks a day, then 200 a month.
+
+A visitor is a salted HMAC of their address, by /64 for IPv6. The salt is made each day and kept for 2 days, and no address is stored or logged. The visitor's item and both counts are claimed in one DynamoDB transaction and released if the fault controller refuses. Every refusal is typed and says when it reopens, and the page plays the latest run instead. The function's log lines hold fixed values only, never anything a visitor sent. A test sends the 61 hostile strings in every part of a request to check that.
+
+**Kill switch.** Writing the manual pause item makes both functions report paused. Reserved concurrency 0 on the break function then stops it from running at all: Lambda answers 429 itself, and the page reads that as paused. Terraform ignores the function's concurrency, and a deploy's own pause never clears the manual one. The README has the commands.
+
+**The proof** (2026-12-02, from a phone):
+- **A bad deploy, end to end.** The alarm fired 34 s after the button press. The diagnosis followed at 1:28 (this service, confidence 0.93, `bad-deploy.md`; a 47.1 s run, $0.0108). At 1:35 the flow found its fix already open as PR #2 and commented there.
+- **Every limit refused live:**
+  - busy: 409;
+  - the visitor's cooldown, from the phone: 429;
+  - the daily cap: 429, with the day's count set to 20 and then put back;
+  - the kill switch: paused (503) with the item on, Lambda's 429 at concurrency 0, then ready again once both were off.
+
+**A known gap.** A viewer-response function doesn't run when the origin answers 400 or above. So the functions' refusals reach the browser without the security headers, although the edge's own 404 and 405 answers carry them. Those refusals are JSON that the page reads with `fetch` and never renders as a document.
+
+**Time to alarm.** Alarms use 10-second high-resolution periods on leading indicators (`pool_wait_time_ms` p99, error rate), so click-to-alarm targets under 60 seconds. Measured on 2026-10-27: 42 s for the pool fault and 36 s for the bad deploy. About 17 s of each is CloudWatch itself: an alarm changes state ~17 s after the end of the 10-second period that trips it, because EMF metrics arrive with Lambda's batched log delivery and the alarm evaluates every 10 s. The page shows the metrics moving during that gap so it isn't dead air.
 
 ## Data flow, in order
 
 ```
-a break (the fault controller today, the "Break the service" button from Phase 5), or a real fault
+a break (the page's "Break checkout-api" button, or the fault controller), or a real fault
   → fault flag set, traffic burst
   → high-resolution alarm crosses threshold
   → alarm state change → EventBridge (native, no SNS)
@@ -256,7 +280,7 @@ a break (the fault controller today, the "Break the service" button from Phase 5
   → trigger starts the remediation flow (async, named by the incident's ID)
   → durable function: load (can_open_pr) → open (validate, branch, commit, draft PR)
       → wait for CI → ready for review, or a comment → record on the incident
-  → trace closes, UI shows result                                  # planned, Phase 5
+  → the page, polling /api/live, has shown each step as it was written
 ```
 
 Measured: alarms fire 36-42 s after a break. The first live run (2026-10-29) took 22 s from start to answer, with 4 tool calls and 4 model calls, for $0.0094, well inside the caps. With runbook search, the 20-run tuning sweep (2026-11-23) took 18 to 48 s a run, with 4 to 7 tool calls, for $0.0084 on average. The first live remediation (2026-11-26) took 54 s for the run, with 7 tool calls, 4 model calls, and $0.010, then 71 s from the handoff to a PR ready for review.
@@ -269,7 +293,7 @@ Measured: alarms fire 36-42 s after a break. The first live run (2026-10-29) too
   - **The key.** The App's private key was imported into KMS and can't be read back. The flow signs the App's JWT with `kms:Sign` (RS256 only), and the key's policy denies signing to every principal but the admin user and the flow's role.
   - **The token.** Each invocation asks for an installation token scoped to this repository and those permissions. It refuses, and revokes, one granted anything more, and revokes the token when it's done. Tokens are never logged, stored, or checkpointed: the first live run's execution history and logs held nothing token-shaped.
 - No Anthropic API key (since 2026-11-12): the agent signs in by Anthropic workload identity federation. The runtime's role gets a JWT from STS `GetWebIdentityToken` (audience `https://api.anthropic.com`, RS256, 300 s), an Anthropic federation rule trusts that exact role, and the SDK trades the JWT for a token of minutes. Local runs assume `sentinelops-local`, which only `sentinelops-dev` may assume and which may only ask STS for that JWT, under a second rule. The key it replaced, first kept in Secrets Manager, is disabled (kept that way, not deleted, until it expires on its own 2027-02-03) and its secret deleted.
-- The public demo has no login, so its protection is the global lock and hourly cap in the trigger Lambda. Per-IP limits alone are not protection. A public demo endpoint plus an LLM is how people get surprise bills.
+- The public demo has no login. What bounds spend is the global lock and hourly cap in the trigger Lambda, and the break function's one-at-a-time rule and daily and monthly counts. The per-visitor limits are a speed bump, since addresses are cheap to rotate. A public demo endpoint plus an LLM is how people get surprise bills.
 - Secrets in Secrets Manager, referenced by ARN in Terraform, never in tfvars committed to git.
 
 ## Terraform provider coverage

@@ -8,7 +8,7 @@ SentinelOps is an incident response agent I built on AWS. When a CloudWatch alar
 - **Hard limits in code** on tool calls, tokens, cost, and time, and no stored credentials in the agent or CI.
 - **Runbook search over seven runbooks**, with the citation checked in code and retrieval measured on fresh queries.
 
-**Where it stands:** diagnosis works end to end on live alarms and has been through a pre-registered evaluation, written up below. Runbook search is built and measured, also below. Remediation is built: on a live bad deploy, the agent wrote a two-line fix, and a flow with no model opened it as a draft pull request and marked it ready for review once the service's tests passed, about two minutes after the alarm. The web UI isn't built yet, and there's no public demo yet.
+**Where it stands:** diagnosis works end to end on live alarms and has been through a pre-registered evaluation, written up below. Runbook search is built and measured, also below. Remediation is built: on a live bad deploy, the agent wrote a two-line fix, and a flow with no model opened it as a draft pull request and marked it ready for review once the service's tests passed, about two minutes after the alarm. The web page is built and deployed. On 2026-12-02 a break pressed on a phone ran end to end, and every limit on the break button refused live. It gets a public link in Phase 6.
 
 I built it with Claude Code as a pair programmer.
 
@@ -52,6 +52,15 @@ flowchart TD
     agent -.->|asks for a signed JWT| sts["AWS STS<br/>GetWebIdentityToken"]
     agent -.->|trades the JWT for a token of minutes| anthropic["Anthropic API"]
     guard -->|model calls| anthropic
+    agent -->|one event per step| trace[("Trace<br/>DynamoDB")]
+    flow -->|PR events| trace
+    visitor["A visitor's browser"] -->|one origin, no credentials| cf["CloudFront<br/>edge functions, WAF rate rule"]
+    cf --> page[("The page<br/>S3")]
+    cf -->|"GET /api/*"| readfn["Read function"]
+    cf -->|"POST /api/break"| breakfn["Break function<br/>limits, kill switch"]
+    readfn --> incidents
+    readfn --> trace
+    breakfn -->|a break| ctl
 ```
 
 `ARCHITECTURE.md` has the full design, including the parts that are planned but not built.
@@ -100,9 +109,17 @@ Hitting a limit doesn't throw. The run ends with a normal `Hypothesis` at confid
 
 **Global limits** (`trigger/`): triage in code, a DynamoDB lock so only one investigation runs at a time, a cap of 20 an hour, and one invoke with no retries. The timeouts nest, each outlasting the one inside it: the guard's 300 s, the Runtime's 360 s, the trigger's 370 s wait, the Lambda's 410 s (room for the 10 s handoff to the remediation flow, with 20 s to spare), and the lock's 430 s.
 
+**The demo's limits** (`demo/`). The break button has no login, so the break function refuses in code, in this order:
+1. **Paused:** the kill switch is on.
+2. **Busy:** a fault is live, an incident is open, or an investigation is running. So breaks go one at a time, each waiting out the last one's 10 quiet minutes.
+3. **Per visitor:** one break every 20 minutes, and 3 a day.
+4. **Global:** 20 breaks a day, then 200 a month.
+
+A visitor is a salted hash of their address, kept for 2 days, never the address itself. Each refusal says when the button reopens, and the page plays the latest run meanwhile. At the edge, a WAF rule blocks any address that sends more than 1,000 requests in 5 minutes. The trigger's lock and hourly cap still bound the investigations themselves.
+
 **Access.** The agent can read and can't write. Each tool Lambda has its own scoped IAM role, and Gateway takes IAM auth only. The agent and CI hold no stored credentials: the agent signs in to Anthropic by workload identity federation, trading an STS-signed JWT for a token that lasts minutes, and GitHub Actions deploys through OIDC.
 
-**Kill switch.** Disabling one EventBridge rule stops every new investigation. A running one ends within its 300 s, or at once if you stop its session. The remediation flow has its own: reserved concurrency 0 stops every new start, and stopping each running execution ends the ones already waiting on CI. The commands are under Running it locally.
+**Kill switch.** Disabling one EventBridge rule stops every new investigation. A running one ends within its 300 s, or at once if you stop its session. The remediation flow has its own: reserved concurrency 0 stops every new start, and stopping each running execution ends the ones already waiting on CI. The demo's break button has a third: a pause item the page shows as paused, with reserved concurrency 0 on the break function behind it. The commands are under Running it locally.
 
 **What it costs.** Idle, the AWS side runs about $5 to $15 a month, mostly the demo service's background traffic and high-resolution metrics. Model spend bills to Anthropic: under a cent a run on Haiku, $0.0084 on average with runbook search. `COSTS.md` has the breakdown and the guardrails.
 
@@ -183,9 +200,8 @@ The queries and the recorded searches are in [`tools/tests/fixtures/retrieval/`]
 
 ## What's next
 
-- **The frontend** (Phase 5, next). A live trace of each run, a "Break the service" button, and a mobile layout.
 - **One full evaluation cycle, after Phases 4 and 5**, so it measures the near-final agent. It brings the grader's next iteration (evidence kinds for "unchanged over a period" and "every matching line", a check for claims left in notes, and audit labels that record where each slip sits), synthesized windows for the memory leak and a few trap cases, a retrieval fix for `memory-leak.md` checked on a third round of fresh queries, a new pass bar and freeze, fresh test windows, and a new blind audit.
-- **A public demo** (Phase 6), once there's something to click.
+- **A public link to the demo** (Phase 6). The page is built and running on CloudFront's default address.
 
 ## Running it locally
 
@@ -198,6 +214,10 @@ You need Python 3.12 and [uv](https://docs.astral.sh/uv/). Each project has its 
 (cd tools && uv run python -m pytest -q)
 (cd services/checkout-api && uv run python -m pytest -q)
 (cd trigger && uv run python -m pytest -q)
+(cd core && uv run python -m pytest -q)
+(cd remediation && uv run python -m pytest -q)       # Python 3.13
+(cd demo && uv run python -m pytest -q)              # the page's API: the read and break functions, the limits
+(cd web && npm ci && npm test && npm run test:edge)  # Node 26: the page, its hostile-strings render test, the edge functions
 (cd agent && uv run python -m evals.baseline check)   # what the model is sent, against the CI gate's baseline
 ```
 
@@ -226,7 +246,7 @@ Running the agent needs your own AWS account and Anthropic organization. There's
    echo '{"action": "break", "mode": "bad_deploy"}' > ctl.json   # or db_pool_exhaustion, downstream_timeout
    aws lambda invoke --function-name sentinelops-fault-controller --cli-binary-format raw-in-base64-out --payload file://ctl.json out.json
    ```
-   A break runs a 6-minute traffic burst and clears itself after 390 seconds. Leave 10 quiet minutes between breaks, or triage counts the second as part of the first. With the `sentinelops-alarms` rule enabled, the alarm starts an investigation by itself, and the answer is stored on the incident in the `sentinelops-incidents` table.
+   Or press the button on the page, at `terraform -chdir=infra output -raw site_url`. A break runs a 6-minute traffic burst and clears itself after 390 seconds. Leave 10 quiet minutes between breaks, or triage counts the second as part of the first. With the `sentinelops-alarms` rule enabled, the alarm starts an investigation by itself, and the answer is stored on the incident in the `sentinelops-incidents` table.
 
 ### Kill switch
 
@@ -259,6 +279,19 @@ aws dynamodb query --table-name sentinelops-incidents --region us-east-1 \
   --projection-expression "sk, handoff_at"
 ```
 
+The demo's break button, in two layers. The pause item makes the page and both functions report paused. Concurrency 0 on the break function stops it from running at all, and Lambda then answers 429 itself, which the page reads as paused:
+
+```bash
+echo '{"pk": {"S": "pause"}, "sk": {"S": "manual"}}' > pause.json
+aws dynamodb put-item --table-name sentinelops-demo --item file://pause.json --region us-east-1
+aws lambda put-function-concurrency --function-name sentinelops-demo-break --reserved-concurrent-executions 0 --region us-east-1
+# back on, in reverse order:
+aws lambda delete-function-concurrency --function-name sentinelops-demo-break --region us-east-1
+aws dynamodb delete-item --table-name sentinelops-demo --key file://pause.json --region us-east-1
+```
+
+A fault that's already live ends by itself within its 390 seconds. The fault controller's `{"action": "clear"}` ends it at once. Terraform ignores the break function's concurrency, and a deploy's own pause (an item with a 15-minute expiry) never clears the manual one. I drilled the switch on 2026-12-02. With the pause item on, a break got 503 `paused`. At concurrency 0, it got Lambda's 429 and the function never ran (its `Throttles` metric counted 1). Once both were off, the page showed ready again.
+
 ## Repo layout
 
 ```
@@ -267,6 +300,8 @@ tools/                   the five tools, one uv project, a Lambda handler each; 
 core/                    shared: Hypothesis and its PR gate, the patch check, the release map
 trigger/                 triage, the lock, the hourly cap, the call to the Runtime, the handoff
 remediation/             the durable flow: validation, the PR body's sanitizer, the GitHub App's client
+demo/                    the page's API: the read function, the break function and its limits
+web/                     the page (React, Vite, Tailwind) and its two CloudFront Functions
 services/checkout-api/   the demo service, its fault simulator and controller, traffic
 infra/                   Terraform: bootstrap first, then everything else
 runbooks/                the seven runbooks the agent searches
@@ -278,10 +313,11 @@ runbooks/                the seven runbooks the agent searches
 |---|---|
 | Agent runtime | Bedrock AgentCore Runtime |
 | Agent framework | Strands Agents SDK |
-| Tools | AgentCore Gateway (MCP) over four Lambdas |
+| Tools | AgentCore Gateway (MCP) over five Lambdas |
 | Runbook search | Bedrock Knowledge Base on S3 Vectors, Titan Text Embeddings V2 |
 | Model | Claude Haiku 5.5 on the Anthropic API, signed in by workload identity federation |
 | State | DynamoDB |
+| Frontend | React 19, Vite, and Tailwind; S3 and CloudFront on the flat-rate Free plan; two Lambda function URLs behind origin access control |
 | Infrastructure | Terraform; GitHub Actions deploys with OIDC |
 | Language | Python 3.12, managed with uv |
 

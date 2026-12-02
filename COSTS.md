@@ -97,6 +97,22 @@ Titan's price is from AWS's Price List API, effective 2026-11-01 (read 2026-11-2
 
 The remediation flow's GitHub App signs its JWTs with an RSA 2048 key in KMS, whose key material I import once by hand (`infra/github_app.tf`); the key itself is never readable. **$1 a month**, prorated hourly, from the moment Terraform creates it, imported or not. Signing costs $0.03 per 10,000 requests for an RSA 2048 key, and the flow signs a JWT only to get an installation token, so the requests cost nothing measurable. Both prices are from AWS's Price List API (`awskms`, us-east-1, read 2026-11-24). Terraform may never destroy the key, since no copy of the private key exists, and a deletion by any other route waits out a 7-day window in which it can be cancelled.
 
+### The demo page (CloudFront, S3, two functions)
+
+The page and its API sit behind one CloudFront distribution on CloudFront's flat-rate **Free plan: $0 a month** for 1M requests and 100 GB. The plan has no overage charges; past the allowance AWS may slow delivery instead of billing. Its WAF and rate rule are included. Without the plan, CloudFront's own free allowance covers normal use, but a flood would bill per request with no ceiling. A WAF with one rate rule would then cost about $6-7 a month.
+
+**A break costs about $0.035:** AWS about $0.023 (the Runtime, the tools, the flow, the tables, the logs), the model about $0.010, and the page's metrics while it's live about $0.003. The break pressed from a phone on 2026-12-02 cost $0.0108 in model spend by the guard's figure. Its AWS share was estimated, not billed.
+
+| Item | Normal use (30 breaks a month) | Every limit reached |
+|---|---|---|
+| CloudFront and its WAF, on the Free plan | $0 | $0 (no overage) |
+| S3 for the page (under 1 MB) | under $0.01 | under $0.01 |
+| The read and break functions, the trace and demo tables | under $0.10 | about $0.50 |
+| Breaks | about $1.05 | 200 a month: about $7.00 |
+| Total | about $1.15 | about $7.50 |
+
+The 200-a-month cap is what keeps this under $10. Nothing here passes $10 a month unless that cap goes past about 260 breaks.
+
 ### Memory, Code Interpreter
 
 Consumption-based, small at demo scale. Not worth optimizing until they show up in Cost Explorer.
@@ -123,7 +139,7 @@ High-resolution (10-second) alarms and metrics for the demo cost more than stand
 1. **AWS Budgets alarm at $25** with email alerts
 2. **Bedrock invocation quotas** set low on the account. Waits until Bedrock is used; until then model spend is on the Anthropic API, bounded by #7.
 3. **Step cap in agent code:** hard stop at 15 tool calls, enforced in `guards.py`, not in the prompt
-4. **Global limits in the trigger Lambda:** one investigation at a time, max 20 per hour. The demo is public and unauthenticated, so this is the only thing that bounds what strangers can spend. Per-IP rate limits are a speed bump, not a ceiling.
+4. **Global limits in the trigger Lambda:** one investigation at a time, max 20 per hour. **On the demo's break function:** one break at a time, 20 a day, 200 a month. The demo is public and unauthenticated, so these are what bound what strangers can spend. The per-visitor limits (one break every 20 minutes, 3 a day) and the per-IP rate rule are speed bumps, not ceilings.
 5. **`cost_center` tags** on everything via Terraform `default_tags`
 6. **Daily Cost Explorer check** for the first week
 7. **Cost cap per run in agent code:** $0.10, checked before every model call against its `count_tokens` count plus a margin, never above the byte bound (`guards.py`, `hooks.py`), plus my $10 monthly limit in the Anthropic Console while the model runs on the Anthropic API
@@ -133,8 +149,9 @@ Filter Cost Explorer on `AmazonBedrockAgentCore`, not `AmazonBedrock`. They're s
 ## If something runs away
 
 1. Disable the EventBridge rule that invokes the agent (`aws events disable-rule --name sentinelops-alarms --region us-east-1`; drilled 2026-10-30, and a deploy leaves it disabled). This stops new incidents instantly, including ones started from the public demo, since the demo only injects faults and never calls the agent directly.
-2. Stop active AgentCore Runtime sessions (`aws bedrock-agentcore stop-runtime-session`, with the session ID from the trigger's latest `investigating` log line; the README's kill switch has the full command).
-3. Check Cost Explorer with hourly granularity to find which component spiked.
-4. Fix the loop, then re-enable.
+2. If the demo's breaks are the source, pause them too. Write the `pause/manual` item and set the break function's reserved concurrency to 0; the README's kill switch has the commands, and the switch was drilled 2026-12-02. A fault already live ends by itself within 390 s.
+3. Stop active AgentCore Runtime sessions (`aws bedrock-agentcore stop-runtime-session`, with the session ID from the trigger's latest `investigating` log line; the README's kill switch has the full command).
+4. Check Cost Explorer with hourly granularity to find which component spiked.
+5. Fix the loop, then re-enable.
 
 Keep step 1 as a one-line command in your notes. You want it available at 3am without thinking.
