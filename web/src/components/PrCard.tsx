@@ -103,13 +103,19 @@ export function PrCard({ pr }: { pr: Pr }) {
           </>
         )}
       </div>
-      <div className="flex flex-col gap-2 border-t border-line px-4 py-3 text-[12.5px] leading-snug text-muted sm:flex-row sm:items-center sm:justify-between">
-        <p>
-          A person reviews and merges it; nothing deploys by itself.
-          {pr.as_of && ` As of the flow's finish, ${dated(pr.as_of).replace(/ \d\d:\d\d UTC$/, "")} ${clock(pr.as_of)} UTC.`}
-        </p>
-        {url && <ExternalLink href={url}>Open PR #{pr.number} on GitHub</ExternalLink>}
-      </div>
+      {pr.state !== "none" && (
+        <div className="flex flex-col gap-2 border-t border-line px-4 py-3 text-[12.5px] leading-snug text-muted sm:flex-row sm:items-center sm:justify-between">
+          <p>
+            A person reviews and merges it; nothing deploys by itself.
+            {pr.as_of && ` As of the flow's finish, ${dated(pr.as_of).replace(/ \d\d:\d\d UTC$/, "")} ${clock(pr.as_of)} UTC.`}
+          </p>
+          {url && (
+            <ExternalLink href={url} className="inline-flex min-h-11 items-center lg:min-h-0">
+              Open PR #{pr.number} on GitHub
+            </ExternalLink>
+          )}
+        </div>
+      )}
     </Card>
   );
 }

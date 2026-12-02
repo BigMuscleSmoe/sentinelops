@@ -22,15 +22,15 @@ export function Header() {
   return (
     <header className="border-b border-line bg-panel">
       <div className="mx-auto flex h-14 max-w-[1200px] items-center justify-between gap-4 px-4 md:px-6">
-        <a href="/" className="flex items-center gap-2 text-[15px] font-semibold tracking-tight">
+        <a href="/" className="flex h-11 items-center gap-2 text-[15px] font-semibold tracking-tight">
           <Mark />
           SentinelOps
         </a>
         <nav aria-label="Project" className="flex items-center gap-4 text-[14px]">
-          <a href={`${REPO}#readme`} className="text-ink-2 hover:text-ink hover:underline">
+          <a href={`${REPO}#readme`} className="inline-flex h-11 items-center text-ink-2 hover:text-ink hover:underline">
             How it works
           </a>
-          <a href={REPO} className="text-ink-2 hover:text-ink hover:underline">
+          <a href={REPO} className="inline-flex h-11 min-w-11 items-center justify-center text-ink-2 hover:text-ink hover:underline">
             Source
           </a>
         </nav>

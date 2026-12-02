@@ -1,0 +1,91 @@
+{
+ "v": 1,
+ "as_of": "2026-12-02T06:02:09.340Z",
+ "incidents": [
+  {
+   "id": "checkout-api-20261202T021855Z",
+   "service": "checkout-api",
+   "opened_at": "2026-12-02T02:18:55.224Z",
+   "closed_at": "2026-12-02T02:35:05.229Z",
+   "alarms": [
+    {
+     "alarm": "latency",
+     "label": "Latency p99 over 1.5 s",
+     "at": "2026-12-02T02:18:55.224Z",
+     "ok_at": "2026-12-02T02:25:05.229Z"
+    }
+   ],
+   "status": "answered",
+   "summary": "Latency p99 over 1.5 s since 02:18:55 UTC; diagnosed in 47 s: upstream, downstream-timeout.md, confidence 0.85; no PR: the fault is outside this service",
+   "run": {
+    "seconds": 46.8,
+    "tool_calls": 4,
+    "model_calls": 3,
+    "input_tokens": 43285,
+    "cost_usd": 0.006984
+   },
+   "injected": {
+    "mode": "downstream_timeout",
+    "at": "2026-12-02T02:18:21.602Z",
+    "fault_ends_at": "2026-12-02T02:24:53.000Z",
+    "runbook_matches": true
+   },
+   "pr_state": "none"
+  },
+  {
+   "id": "checkout-api-20261201T014954Z",
+   "service": "checkout-api",
+   "opened_at": "2026-12-01T01:49:54.322Z",
+   "closed_at": "2026-12-01T02:06:14.321Z",
+   "alarms": [
+    {
+     "alarm": "errors",
+     "label": "Errors over 5%",
+     "at": "2026-12-01T01:49:54.322Z",
+     "ok_at": "2026-12-01T01:56:14.321Z"
+    }
+   ],
+   "status": "answered",
+   "summary": "Errors over 5% since 01:49:54 UTC; diagnosed in 51 s: this service, bad-deploy.md, confidence 0.93; the same fix is already open (PR #2)",
+   "run": {
+    "seconds": 51.4,
+    "tool_calls": 7,
+    "model_calls": 4,
+    "input_tokens": 83152,
+    "cost_usd": 0.010797
+   },
+   "injected": null,
+   "pr_state": "same_fix_open"
+  },
+  {
+   "id": "checkout-api-20261126T183624Z",
+   "service": "checkout-api",
+   "opened_at": "2026-11-26T18:36:24.319Z",
+   "closed_at": "2026-11-26T18:52:44.326Z",
+   "alarms": [
+    {
+     "alarm": "errors",
+     "label": "Errors over 5%",
+     "at": "2026-11-26T18:36:24.319Z",
+     "ok_at": "2026-11-26T18:42:44.326Z"
+    }
+   ],
+   "status": "answered",
+   "summary": "Errors over 5% since 18:36:24 UTC; diagnosed in 49 s: this service, bad-deploy.md, confidence 0.95; fix PR #2 ready for review",
+   "run": {
+    "seconds": 48.9,
+    "tool_calls": 7,
+    "model_calls": 4,
+    "input_tokens": 78289,
+    "cost_usd": 0.010148
+   },
+   "injected": {
+    "mode": "bad_deploy",
+    "at": "2026-11-26T18:35:50.391Z",
+    "fault_ends_at": "2026-11-26T18:42:20.391Z",
+    "runbook_matches": true
+   },
+   "pr_state": "ready"
+  }
+ ]
+}

@@ -1,0 +1,550 @@
+{
+ "id": "checkout-api-20261202T021855Z",
+ "service": "checkout-api",
+ "opened_at": "2026-12-02T02:18:55.224Z",
+ "closed_at": "2026-12-02T02:35:05.229Z",
+ "alarms": [
+  {
+   "alarm": "latency",
+   "label": "Latency p99 over 1.5 s",
+   "at": "2026-12-02T02:18:55.224Z",
+   "ok_at": "2026-12-02T02:25:05.229Z"
+  }
+ ],
+ "status": "answered",
+ "summary": "Latency p99 over 1.5 s since 02:18:55 UTC; diagnosed in 47 s: upstream, downstream-timeout.md, confidence 0.85; no PR: the fault is outside this service",
+ "run": {
+  "seconds": 46.8,
+  "tool_calls": 4,
+  "model_calls": 3,
+  "input_tokens": 43285,
+  "cost_usd": 0.006984
+ },
+ "injected": {
+  "mode": "downstream_timeout",
+  "at": "2026-12-02T02:18:21.602Z",
+  "fault_ends_at": "2026-12-02T02:24:53.000Z",
+  "runbook_matches": true
+ },
+ "pr_state": "none",
+ "trace": [
+  {
+   "seq": 1,
+   "at": "2026-12-02T02:19:01.431Z",
+   "kind": "run_started",
+   "alarm": "latency"
+  },
+  {
+   "seq": 2,
+   "at": "2026-12-02T02:19:09.432Z",
+   "kind": "model_call",
+   "n": 1,
+   "input_tokens": 7807,
+   "output_tokens": 121,
+   "cost_usd": 0.000841
+  },
+  {
+   "seq": 3,
+   "at": "2026-12-02T02:19:09.432Z",
+   "kind": "thinking",
+   "text": "I'm going to pull the metrics and the deploy history at the same time."
+  },
+  {
+   "seq": 4,
+   "at": "2026-12-02T02:19:09.434Z",
+   "kind": "tool_call",
+   "call": "t1",
+   "tool": "get_metrics",
+   "args": {
+    "minutes": 20
+   }
+  },
+  {
+   "seq": 5,
+   "at": "2026-12-02T02:19:13.740Z",
+   "kind": "tool_result",
+   "call": "t1",
+   "source": "m1",
+   "chars": 13362,
+   "text": "checkout-api metrics, 10 s periods, 02:04:10 to 02:19:13 UTC, oldest first. Each row starts at its time. err% is the share of requests that failed; a timeout to payments-api counts under payments_timeouts, not err%.\nShowing the last 15 minutes: at most 90 rows per call.\ntime       req  err%  p50_ms  p99_ms  pool_wait_p99_ms  pool_active_max  concurrent_max  db_query_p50_ms  payments_p99_ms  payments_timeouts\n02:04:10     3   0.0    57.4    98.4               0.2                1               1             52.2                -                  -\n02:04:20     2   0.0    41.1    47.0               0.2                1               1             34.0                -                  -\n02:04:30     2   0.0    37.4    41.9               0.0                1               1             34.0                -                  -\n02:04:40     2   0.0    37.4    50.8               0.0                1               1             30.9                -                  -\n02:04:50     1   0.0     840     840               0.3                1               1              653              183                  0\n02:05:00     2   0.0    66.3     116               0.5                1               1             60.2                -                  -\n02:05:10     2   0.0    41.1    68.7               0.4                1               1             37.4                -                  -\n02:05:20     3   0.0     351     784               0.0                1               1              290             52.0                  0\n02:05:30     2   0.0    66.3    76.9               0.3                1               1             60.2                -                  -\n02:05:40     2   0.0    34.0    49.5               0.0                1               1             30.9                -                  -\n02:05:50     1   0.0    56.3    56.3               0.0                1               1             51.6                -                  -\n02:06:00     2   0.0    60.2     424               0.0                1               1             54.8              174                  0\n02:06:10     3   0.0    57.4    66.0               0.5                1               1             52.2                -                  -\n02:06:20     2   0.0    45.3    81.6               0.5                1               1             41.1                -                  -\n02:06:30     2   0.0    88.2    93.7               0.3                1               1             82.2                -                  -\n02:06:40     2   0.0    66.3    78.2               0.3                1               1             60.2                -                  -\n02:06:50     1   0.0    83.6    83.6               0.3                1               1             64.5                -                  -\n02:07:00     2   0.0    97.0     297               0.0                1               1             85.8                -                  -\n02:07:10     2   0.0    97.0     660               0.0                1               1             88.2              111                  0\n02:07:20     3   0.0    57.4     502               0.3                1               1             52.2              126                  0\n02:07:30     2   0.0    34.0    61.7               0.5                1               1             30.9                -                  -\n02:07:40     2   0.0    41.1    41.7               0.0                1               1             28.1                -                  -\n02:07:50     1   0.0     414     414               0.4                1               1              329             81.4                  0\n02:08:00     2   0.0    49.8     123               0.0                1               1             45.3                -                  -\n02:08:10     3   0.0     218     720               0.1                1               1              198             79.7                  0\n02:08:20     2   0.0    72.9     108               0.5         ",
+   "truncated": true,
+   "error": false
+  },
+  {
+   "seq": 6,
+   "at": "2026-12-02T02:19:13.741Z",
+   "kind": "tool_call",
+   "call": "t2",
+   "tool": "get_deploy_history",
+   "args": {
+    "limit": 10
+   }
+  },
+  {
+   "seq": 7,
+   "at": "2026-12-02T02:19:17.100Z",
+   "kind": "tool_result",
+   "call": "t2",
+   "source": "d1",
+   "chars": 2263,
+   "text": "The 10 most recent deploys and config changes to checkout-api up to 2026-12-02T02:19:16.911Z, newest first.\nOlder records exist; ask for a larger limit (at most 20).\n{\"ts\":\"2026-12-01T23:34:54.801Z\",\"kind\":\"config\",\"version\":\"1.42.0\",\"commit\":\"3f8a2d1\",\"author\":\"ken\",\"message\":\"Keep abandoned carts for two days\",\"changes\":[{\"key\":\"CART_TTL_HOURS\",\"old\":\"24\",\"new\":\"48\"}]}\n{\"ts\":\"2026-12-01T01:55:57.000Z\",\"kind\":\"deploy\",\"version\":\"1.42.0\",\"commit\":\"3f8a2d1\",\"author\":\"oncall\",\"message\":\"Roll back to 1.42.0\",\"changes\":[{\"key\":\"version\",\"old\":\"1.43.0\",\"new\":\"1.42.0\"}]}\n{\"ts\":\"2026-12-01T01:49:26.237Z\",\"kind\":\"deploy\",\"version\":\"1.43.0\",\"commit\":\"9c41e7b\",\"author\":\"tomas\",\"message\":\"Simplify promo pricing\",\"changes\":[{\"key\":\"version\",\"old\":\"1.42.0\",\"new\":\"1.43.0\"}]}\n{\"ts\":\"2026-11-30T23:22:54.261Z\",\"kind\":\"config\",\"version\":\"1.42.0\",\"commit\":\"3f8a2d1\",\"author\":\"tomas\",\"message\":\"Sample a quarter of debug logs\",\"changes\":[{\"key\":\"LOG_SAMPLE_RATE\",\"old\":\"0.1\",\"new\":\"0.25\"}]}\n{\"ts\":\"2026-11-26T18:42:21.000Z\",\"kind\":\"deploy\",\"version\":\"1.42.0\",\"commit\":\"3f8a2d1\",\"author\":\"oncall\",\"message\":\"Roll back to 1.42.0\",\"changes\":[{\"key\":\"version\",\"old\":\"1.43.0\",\"new\":\"1.42.0\"}]}\n{\"ts\":\"2026-11-26T18:35:50.391Z\",\"kind\":\"deploy\",\"version\":\"1.43.0\",\"commit\":\"9c41e7b\",\"author\":\"tomas\",\"message\":\"Simplify promo pricing\",\"changes\":[{\"key\":\"version\",\"old\":\"1.42.0\",\"new\":\"1.43.0\"}]}\n{\"ts\":\"2026-11-26T14:34:19.493Z\",\"kind\":\"config\",\"version\":\"1.42.0\",\"commit\":\"3f8a2d1\",\"author\":\"ken\",\"message\":\"Keep abandoned carts for two days\",\"changes\":[{\"key\":\"CART_TTL_HOURS\",\"old\":\"24\",\"new\":\"48\"}]}\n{\"ts\":\"2026-11-17T05:57:43.000Z\",\"kind\":\"deploy\",\"version\":\"1.42.0\",\"commit\":\"3f8a2d1\",\"author\":\"oncall\",\"message\":\"Roll back to 1.42.0\",\"changes\":[{\"key\":\"version\",\"old\":\"1.43.0\",\"new\":\"1.42.0\"}]}\n{\"ts\":\"2026-11-17T05:51:12.756Z\",\"kind\":\"deploy\",\"version\":\"1.43.0\",\"commit\":\"9c41e7b\",\"author\":\"tomas\",\"message\":\"Simplify promo pricing\",\"changes\":[{\"key\":\"version\",\"old\":\"1.42.0\",\"new\":\"1.43.0\"}]}\n{\"ts\":\"2026-11-17T04:26:26.186Z\",\"kind\":\"config\",\"version\":\"1.42.0\",\"commit\":\"3f8a2d1\",\"author\":\"maya\",\"message\":\"Turn on product recommendations\",\"changes\":[{\"key\":\"RECOMMENDATIONS_ENABLED\",\"old\":\"false\",\"new\":\"true\"}]}\n[budget: 13 steps, 192k tokens, $0.099, 284s remaining]",
+   "truncated": false,
+   "error": false
+  },
+  {
+   "seq": 8,
+   "at": "2026-12-02T02:19:20.551Z",
+   "kind": "model_call",
+   "n": 2,
+   "input_tokens": 12683,
+   "output_tokens": 429,
+   "cost_usd": 0.001483
+  },
+  {
+   "seq": 9,
+   "at": "2026-12-02T02:19:20.551Z",
+   "kind": "thinking",
+   "text": "At 02:18:20 the requests jumped from about 2 per 10 seconds to 41 to 78, with concurrency reaching 6, and payments p99 climbed to around 1900 to 1990 ms with timeouts showing up. Checkout's own database query looks fine, so the payments-api latency seems to be the cause, though a traffic spike is also in the picture. I'll check the logs and runbooks next."
+  },
+  {
+   "seq": 10,
+   "at": "2026-12-02T02:19:20.553Z",
+   "kind": "tool_call",
+   "call": "t3",
+   "tool": "get_recent_logs",
+   "args": {
+    "minutes": 5,
+    "errors_only": false,
+    "limit": 30
+   }
+  },
+  {
+   "seq": 11,
+   "at": "2026-12-02T02:19:24.124Z",
+   "kind": "tool_result",
+   "call": "t3",
+   "source": "l1",
+   "chars": 12950,
+   "text": "30 checkout-api request lines, oldest first, newest 2 s old. Searched 02:18:53 to 02:19:23 UTC. Only the newest 30 of 198 found are shown.\nLogs can trail the metrics by minutes under load; recent lines may be missing.\n[1] {\"timestamp\":\"2026-12-02T02:19:14.445Z\",\"level\":\"INFO\",\"message\":\"GET /products/{id} 200\",\"service\":\"checkout-api\",\"version\":\"1.42.0\",\"request_id\":\"b1ab8b6b-f692-4797-bcce-1cbc5c353558\",\"route\":\"GET /products/{id}\",\"status\":200,\"latency_ms\":41.9,\"error\":0,\"pool_max_size\":20,\"pool_active_connections\":1,\"pool_wait_time_ms\":0.0,\"concurrent_requests\":3,\"db_query_ms\":41.7,\"cold_start\":false}\n[2] {\"timestamp\":\"2026-12-02T02:19:14.731Z\",\"level\":\"INFO\",\"message\":\"POST /checkout 200\",\"service\":\"checkout-api\",\"version\":\"1.42.0\",\"request_id\":\"dc8f899f-98d6-4953-ba8a-d463962dadf9\",\"route\":\"POST /checkout\",\"status\":200,\"latency_ms\":727.4,\"error\":0,\"has_promo\":false,\"pool_max_size\":20,\"pool_active_connections\":1,\"pool_wait_time_ms\":0.2,\"concurrent_requests\":3,\"db_query_ms\":332.3,\"dependency\":\"payments-api\",\"upstream_timeout_ms\":2000.0,\"upstream_timeout\":0,\"upstream_latency_ms\":394.6,\"cold_start\":false}\n[3] {\"timestamp\":\"2026-12-02T02:19:15.223Z\",\"level\":\"INFO\",\"message\":\"POST /cart/items 201\",\"service\":\"checkout-api\",\"version\":\"1.42.0\",\"request_id\":\"a94cbc55-9b2f-4492-ad6d-6a483e22a9ac\",\"route\":\"POST /cart/items\",\"status\":201,\"latency_ms\":44.2,\"error\":0,\"pool_max_size\":20,\"pool_active_connections\":3,\"pool_wait_time_ms\":0.3,\"concurrent_requests\":4,\"db_query_ms\":35.5,\"cold_start\":false}\n[4] {\"timestamp\":\"2026-12-02T02:19:15.319Z\",\"level\":\"INFO\",\"message\":\"POST /cart/items 201\",\"service\":\"checkout-api\",\"version\":\"1.42.0\",\"request_id\":\"3be38d43-7ad4-4910-a2a3-6086553afc09\",\"route\":\"POST /cart/items\",\"status\":201,\"latency_ms\":99.2,\"error\":0,\"pool_max_size\":20,\"pool_active_connections\":2,\"pool_wait_time_ms\":0.0,\"concurrent_requests\":3,\"db_query_ms\":94.7,\"cold_start\":false}\n[5] {\"timestamp\":\"2026-12-02T02:19:15.722Z\",\"level\":\"INFO\",\"message\":\"POST /cart/items 201\",\"service\":\"checkout-api\",\"version\":\"1.42.0\",\"request_id\":\"d8083a43-c08a-48c8-bef0-ba34160d48a1\",\"route\":\"POST /cart/items\",\"status\":201,\"latency_ms\":69.3,\"error\":0,\"pool_max_size\":20,\"pool_active_connections\":3,\"pool_wait_time_ms\":0.0,\"concurrent_requests\":6,\"db_query_ms\":69.1,\"cold_start\":false}\n[6] {\"timestamp\":\"2026-12-02T02:19:15.781Z\",\"level\":\"INFO\",\"message\":\"POST /cart/items 201\",\"service\":\"checkout-api\",\"version\":\"1.42.0\",\"request_id\":\"04b78b47-45d3-4590-964f-12b83b7134e1\",\"route\":\"POST /cart/items\",\"status\":201,\"latency_ms\":46.3,\"error\":0,\"pool_max_size\":20,\"pool_active_connections\":2,\"pool_wait_time_ms\":0.1,\"concurrent_requests\":5,\"db_query_ms\":46.1,\"cold_start\":false}\n[7] {\"timestamp\":\"2026-12-02T02:19:15.823Z\",\"level\":\"INFO\",\"message\":\"GET /products/{id} 200\",\"service\":\"checkout-api\",\"version\":\"1.42.0\",\"request_id\":\"b7378fe0-8bd2-4970-8ffb-d1b6d0c34669\",\"route\":\"GET /products/{id}\",\"status\":200,\"latency_ms\":28.6,\"error\":0,\"pool_max_size\":20,\"pool_active_connections\":2,\"pool_wait_time_ms\":0.3,\"concurrent_requests\":5,\"db_query_ms\":28.1,\"cold_start\":false}\n[8] {\"timestamp\":\"2026-12-02T02:19:16.157Z\",\"level\":\"INFO\",\"message\":\"POST /checkout 200\",\"service\":\"checkout-api\",\"version\":\"1.42.0\",\"request_id\":\"060194d7-18c0-498b-a24d-9e35bfa2e03e\",\"route\":\"POST /checkout\",\"status\":200,\"latency_ms\":890.9,\"error\":0,\"has_promo\":false,\"pool_max_size\":20,\"pool_active_connections\":3,\"pool_wait_time_ms\":0.2,\"concurrent_requests\":4,\"db_query_ms\":294.6,\"dependency\":\"payments-api\",\"upstream_timeout_ms\":2000.0,\"upstream_timeout\":0,\"upstream_latency_ms\":595.9,\"cold_start\":false}\n[9] {\"timestamp\":\"2026-12-02T02:19:16.436Z\",\"level\":\"INFO\",\"message\":\"POST /checkout 200\",\"service\":\"checkout-api\",\"version\":\"1.42.0\",\"request_id\":\"5ba2c114-d260-4393-8ea4-a0d4cc835b6e\",\"route\":\"POST /checkout\",\"status\":200,\"latency_ms\":532.6,\"error\":0,\"has_promo\":false,\"pool_max_size\":20,\"pool_active_connections\":1,\"pool_wait_time_ms\":0.3,\"concurrent_requests\":5,\"db_query_ms\":253.2,\"dependency\":\"payments-a",
+   "truncated": true,
+   "error": false
+  },
+  {
+   "seq": 12,
+   "at": "2026-12-02T02:19:24.125Z",
+   "kind": "tool_call",
+   "call": "t4",
+   "tool": "search_runbooks",
+   "args": {
+    "query": "checkout-api p99 latency over 1.5s alarm. Latency rose sharply at 02:18:20 while error rate stayed 0%. Request volume jumped from about 2 per 10s to 40-75 per 10s. Payments-api p99 latency rose from u"
+   }
+  },
+  {
+   "seq": 13,
+   "at": "2026-12-02T02:19:27.964Z",
+   "kind": "tool_result",
+   "call": "t4",
+   "source": "r1",
+   "chars": 8479,
+   "text": "The 2 runbooks closest to the query, in full: Symptoms, What this is not, Diagnosis. The rest are listed after them, by name only.\n\n=== downstream-timeout.md: payments-api timeouts (a slow downstream) ===\n\n## Symptoms\n\ncheckout-api calls payments-api once per checkout, after the order is written, and waits at most `PAYMENTS_TIMEOUT_MS` (2000 ms). When payments-api slows down, checkouts slow down with it, and the slowest become 504s. The fault is in the dependency, not in this service: nothing in checkout-api changes, and its deploy history shows no change that acts on the payments call.\n\n**The latency alarm fires; the error and pool-wait alarms stay OK**\n\n- p99 latency over all routes passes the 1.5 s threshold soon after the slowdown begins and stays above it. Checkouts are a minority of requests, but their tail is the payments call, and it sets the p99\n- p99 above 2 s, checkout only: `POST /checkout` p99 sits just above the 2000 ms timeout. Other routes stay fast: `GET /products/{id}` and `POST /cart/items` never call payments-api\n- Payments p99 near the timeout: `payments_p99_ms` rises from its usual level to about the timeout, since a timed-out call is recorded at the timeout. The typical call (the request lines' `upstream_latency_ms`) slows well past its usual level, though most calls still finish inside the timeout\n- A few timeouts a minute: `payments_timeouts` stays above 0 under load, a small share of checkouts, not all of them\n- `concurrent_max` climbs under load, since each checkout holds its request open for the call. The extra instances' cold starts can lift the other routes' p99 a little; their warm requests are unchanged\n\n**err% stays at 0.** A 504 is the upstream's failure, not this service's: its log line has `error: 0`, and it counts under `payments_timeouts`, never err%. A flat error rate does not rule this out.\n\n**Logs:** each timeout is a line with `status: 504`, `level: ERROR`, and `UpstreamTimeout: payments-api did not respond within 2000 ms`, with no stack, on the version already running, with and without a promo. Its `latency_ms` is just over the 2000 ms timeout. The failures-only log read returns these lines, and the message names the timeout in effect. On the slow checkouts that finish, `upstream_latency_ms` is most of `latency_ms`.\n\n**Throughout:** `pool_wait_p99_ms` stays near zero, `db_query_p50_ms` stays flat, and `pool_active_max` stays below `pool_max_size`. The order's connection goes back to the pool before the charge, so a slow payments-api holds no connection.\n\n## What this is not\n\nIf `pool_wait_p99_ms` rises with the latency, the time is spent waiting for a connection: that is pool exhaustion (see `db-pool-exhaustion.md`), not this.\n\nIf `db_query_p50_ms` rises with the latency, the time is in the database's queries, and every route slows, not only checkout (see `slow-database.md`).\n\nIf err% jumps, the failures are 500s with a stack, or a new version appears in the logs or the deploy history, check for a bad deploy (see `bad-deploy.md`). A slow payments-api produces no 500s.\n\nIf `payments_timeouts` rises while payments-api's typical call stays at its usual latency, the timeout itself may have been lowered. Check the deploy history for a change to `PAYMENTS_TIMEOUT_MS`, and read the timeout the 504 lines name. That change is in this service, and is fixed here.\n\n## Diagnosis\n\n1. Read the metrics. If `payments_p99_ms` and `payments_timeouts` rose at the onset while `pool_wait_p99_ms` and `db_query_p50_ms` stayed flat, the time is in payments-api.\n2. Read the failing log lines. 504s with `UpstreamTimeout` naming payments-api, and no 500s, confirm it.\n3. On the 504 lines, compare `upstream_latency_ms` with `upstream_timeout_ms`. `upstream_timeout_ms` is the limit in effect for that request, and a timed-out call's `upstream_latency_ms` sits at it: payments-api used the whole limit and never answered. If `upstream_timeout_ms` is below the configured `PAYMENTS_TIMEOUT_MS`, the timeout was lowered, a",
+   "truncated": true,
+   "error": false
+  },
+  {
+   "seq": 14,
+   "at": "2026-12-02T02:19:48.209Z",
+   "kind": "model_call",
+   "n": 3,
+   "input_tokens": 22795,
+   "output_tokens": 4760,
+   "cost_usd": 0.004659
+  },
+  {
+   "seq": 15,
+   "at": "2026-12-02T02:19:48.209Z",
+   "kind": "thinking",
+   "text": "I'm checking the downstream-timeout runbook against the data: payments_p99 jumped to about 1900-2000 at 02:18:20 while the database and connection pool stayed flat. The 504s carry an upstream_timeout_ms of 2000, so the timeout config wasn't lowered, and the successful checkouts show slow upstream latencies. I'm now looking at the deploy history, where the last change was config 1.42.0 on 2026-12-01.\n\nI'm looking at the traffic jump, from about 2 to 41-78 requests per 10 seconds, and wondering whether it drives the payments slowdown, though concurrency is only 6 and the flat database points away from checkout capacity. The 504 lines already show upstream_timeout_ms of 2000, so the config is fine, and I'm leaning toward payments-api latency as the root cause.\n\nI'm weighing whether the traffic surge might be behind this, since the volume jump lines up with the latency rise, and I'm pulling together the rows around 02:18:20 where p99 and payments_p99 climb while the pool wait holds steady at 0.5.\n\nI'm noting the database query times during the incident, which stayed around 56\u201367 with no errors, and checking the deploy log, where nothing changed in the window before 02:18. The 504s show a 2000ms timeout with matching latency, and the successful checkouts ran 279\u20131273ms.\n\nI'm checking the 504 lines next: they show a 2000ms upstream timeout and a version of 1.42.0, so the config hasn't changed. Traffic jumped from about 3 to 41 requests per 10 seconds at 02:18:20, which is notable, but the flat database suggests it isn't a capacity problem. I still need to account for the deploy records, starting with the 23:34 CART_TTL config change and the 01:55 rollback, and note that nothing landed in the window before 02:18.\n\nRuling out a deploy as the trigger: the last config change was at 23:34 and the last rollback at 01:55, so nothing landed between 01:55 and the 02:18:20 onset. Remediation is left null since the cause is upstream."
+  },
+  {
+   "seq": 16,
+   "at": "2026-12-02T02:19:48.209Z",
+   "kind": "said",
+   "text": "**Diagnosis: payments-api is slow, and checkout-api is waiting on it. The cause is upstream.**\n\nThe `downstream-timeout.md` runbook fits this pattern. Its checks are below.\n\n- **Onset and symptom.** At 02:18:20 p99 jumped from 178 ms to 2111 ms and kept climbing to about 2500 ms. Error rate stayed at 0%.\n- **Payments.** `payments_p99_ms` went from `-` (no calls) at 02:18:10 to about 1900\u20132000 ms from 02:18:20 on. Timeouts began at 02:18:30 and ran at 1 per 10 s.\n- **Not the database or pool.** `db_query_p50_ms` stayed between 55.6 and 67.3 ms, and `pool_wait_p99_ms` stayed at 0.5 ms.\n- **Other routes.** `GET /products/{id}` and `POST /cart/items` logged normal latencies (about 22\u201382 ms) during the window. Only `POST /checkout` was slow.\n- **Timeout config unchanged.** The 504 line shows `upstream_timeout_ms` 2000, which is the configured limit, so the timeout was not lowered in this service.\n- **No change in this service.** No deploy or config change is recorded between 01:55 on Dec 1 and the onset.\n\n**Confidence: 0.85.** The main alternative is a traffic surge. Request volume rose from about 3 to 41 per 10 s at the onset, but database time and pool wait stayed flat, so checkout-api's own capacity was not the bottleneck."
+  },
+  {
+   "seq": 17,
+   "at": "2026-12-02T02:19:48.213Z",
+   "kind": "answered",
+   "confidence": 0.85
+  },
+  {
+   "seq": 18,
+   "at": "2026-12-02T02:19:48.216Z",
+   "kind": "check",
+   "check": "citation",
+   "kept": true,
+   "detail": "downstream-timeout.md was shown in full in this run, so the citation stands."
+  },
+  {
+   "seq": 19,
+   "at": "2026-12-02T02:19:51.056Z",
+   "kind": "handed_off"
+  }
+ ],
+ "answer": {
+  "root_cause": "payments-api became slow from 02:18:20. Its p99 rose from under 150 ms to about 1900\u20132000 ms, and checkout-api's POST /checkout calls to it began timing out at the 2000 ms limit. The checkout tail (p99 over all routes, about 2100\u20132500 ms) follows that call. Nothing in checkout-api changed at that time.",
+  "confidence": 0.85,
+  "fault_location": "upstream",
+  "affected_component": "payments-api",
+  "running_version": "1.42.0",
+  "runbook": {
+   "file": "downstream-timeout.md",
+   "title": "payments-api timeouts (a slow downstream)"
+  },
+  "evidence": [
+   {
+    "id": "e1",
+    "kind": "range",
+    "source": "m1",
+    "column": "payments_p99_ms",
+    "at": null,
+    "start": "02:18:20",
+    "end": "02:19:00",
+    "lines": null,
+    "value": null,
+    "low": 1097.0,
+    "high": 1990.0,
+    "count": null,
+    "seconds": null,
+    "note": "payments-api p99 at about the 2000 ms timeout during the incident; it was under 150 ms before 02:18:10"
+   },
+   {
+    "id": "e2",
+    "kind": "value",
+    "source": "m1",
+    "column": "payments_p99_ms",
+    "at": "02:18:10",
+    "start": null,
+    "end": null,
+    "lines": null,
+    "value": "-",
+    "low": null,
+    "high": null,
+    "count": null,
+    "seconds": null,
+    "note": "no payments calls in the row before onset"
+   },
+   {
+    "id": "e3",
+    "kind": "range",
+    "source": "m1",
+    "column": "p99_ms",
+    "at": null,
+    "start": "02:18:20",
+    "end": "02:18:50",
+    "lines": null,
+    "value": null,
+    "low": 2111.0,
+    "high": 2517.0,
+    "count": null,
+    "seconds": null,
+    "note": "checkout p99 over the alarm threshold during the incident"
+   },
+   {
+    "id": "e4",
+    "kind": "value",
+    "source": "m1",
+    "column": "p99_ms",
+    "at": "02:18:10",
+    "start": null,
+    "end": null,
+    "lines": null,
+    "value": "178",
+    "low": null,
+    "high": null,
+    "count": null,
+    "seconds": null,
+    "note": "checkout p99 just before onset"
+   },
+   {
+    "id": "e5",
+    "kind": "range",
+    "source": "m1",
+    "column": "payments_timeouts",
+    "at": null,
+    "start": "02:18:20",
+    "end": "02:19:00",
+    "lines": null,
+    "value": null,
+    "low": 0.0,
+    "high": 1.0,
+    "count": null,
+    "seconds": null,
+    "note": "a small number of timeouts per 10 s under load"
+   },
+   {
+    "id": "e6",
+    "kind": "range",
+    "source": "m1",
+    "column": "pool_wait_p99_ms",
+    "at": null,
+    "start": "02:18:20",
+    "end": "02:19:00",
+    "lines": null,
+    "value": null,
+    "low": 0.5,
+    "high": 0.5,
+    "count": null,
+    "seconds": null,
+    "note": "connection pool wait stayed near zero, so the pool is not the cause"
+   },
+   {
+    "id": "e7",
+    "kind": "range",
+    "source": "m1",
+    "column": "db_query_p50_ms",
+    "at": null,
+    "start": "02:18:20",
+    "end": "02:19:00",
+    "lines": null,
+    "value": null,
+    "low": 55.6,
+    "high": 67.3,
+    "count": null,
+    "seconds": null,
+    "note": "database query time stayed normal during the incident"
+   },
+   {
+    "id": "e8",
+    "kind": "range",
+    "source": "m1",
+    "column": "err%",
+    "at": null,
+    "start": "02:18:20",
+    "end": "02:19:00",
+    "lines": null,
+    "value": null,
+    "low": 0.0,
+    "high": 0.0,
+    "count": null,
+    "seconds": null,
+    "note": "no failures counted in err%; the timeouts are upstream"
+   },
+   {
+    "id": "e9",
+    "kind": "range",
+    "source": "m1",
+    "column": "req",
+    "at": null,
+    "start": "02:18:10",
+    "end": "02:18:30",
+    "lines": null,
+    "value": null,
+    "low": 3.0,
+    "high": 75.0,
+    "count": null,
+    "seconds": null,
+    "note": "request volume rose sharply at onset, so traffic is a possible contributor but database time and pool wait stayed flat"
+   },
+   {
+    "id": "e10",
+    "kind": "value",
+    "source": "l1",
+    "column": "error_type",
+    "at": "2026-12-02T02:19:17.551Z",
+    "start": null,
+    "end": null,
+    "lines": [
+     17
+    ],
+    "value": "UpstreamTimeout",
+    "low": null,
+    "high": null,
+    "count": null,
+    "seconds": null,
+    "note": "504 from POST /checkout; payments-api did not respond within 2000 ms; no stack, no 500s"
+   },
+   {
+    "id": "e11",
+    "kind": "value",
+    "source": "l1",
+    "column": "upstream_timeout_ms",
+    "at": "2026-12-02T02:19:17.551Z",
+    "start": null,
+    "end": null,
+    "lines": [
+     17
+    ],
+    "value": "2000.0",
+    "low": null,
+    "high": null,
+    "count": null,
+    "seconds": null,
+    "note": "timeout in effect is the configured 2000 ms, so the timeout was not lowered in this service"
+   },
+   {
+    "id": "e12",
+    "kind": "value",
+    "source": "l1",
+    "column": "upstream_latency_ms",
+    "at": "2026-12-02T02:19:17.551Z",
+    "start": null,
+    "end": null,
+    "lines": [
+     17
+    ],
+    "value": "2000.0",
+    "low": null,
+    "high": null,
+    "count": null,
+    "seconds": null,
+    "note": "timed-out call used the whole limit and never answered"
+   },
+   {
+    "id": "e13",
+    "kind": "value",
+    "source": "l1",
+    "column": "upstream_latency_ms",
+    "at": "2026-12-02T02:19:18.888Z",
+    "start": null,
+    "end": null,
+    "lines": [
+     21
+    ],
+    "value": "1273.4",
+    "low": null,
+    "high": null,
+    "count": null,
+    "seconds": null,
+    "note": "successful checkout also slow, so payments-api is slow for everyone"
+   },
+   {
+    "id": "e14",
+    "kind": "range",
+    "source": "l1",
+    "column": "upstream_latency_ms",
+    "at": null,
+    "start": "02:19:14",
+    "end": "02:19:18",
+    "lines": [
+     2,
+     8,
+     9,
+     20,
+     21
+    ],
+    "value": null,
+    "low": 278.8,
+    "high": 1273.4,
+    "count": null,
+    "seconds": null,
+    "note": "successful checkouts take 280\u20131270 ms in payments-api against 2000 ms limit"
+   },
+   {
+    "id": "e15",
+    "kind": "none",
+    "source": "d1",
+    "column": null,
+    "at": null,
+    "start": "2026-12-01T01:55:57.000Z",
+    "end": "2026-12-02T02:18:20.000Z",
+    "lines": null,
+    "value": null,
+    "low": null,
+    "high": null,
+    "count": null,
+    "seconds": null,
+    "note": "no deploy or config change in the window before onset; the 1.42.0 rollback at 01:55 is well before the onset and was already in place"
+   },
+   {
+    "id": "e16",
+    "kind": "value",
+    "source": "d1",
+    "column": "kind",
+    "at": "2026-12-01T23:34:54.801Z",
+    "start": null,
+    "end": null,
+    "lines": null,
+    "value": "config",
+    "low": null,
+    "high": null,
+    "count": null,
+    "seconds": null,
+    "note": "CART_TTL_HOURS 24->48 config change, about 3 hours before onset and unrelated to the payments call"
+   }
+  ],
+  "inferences": [
+   {
+    "claim": "The slow part is the POST /checkout call to payments-api, so the fault is in payments-api and not in checkout-api's own work.",
+    "rests_on": [
+     "e1",
+     "e2",
+     "e3",
+     "e6",
+     "e7",
+     "e8",
+     "e10",
+     "e11",
+     "e12",
+     "e14"
+    ]
+   },
+   {
+    "claim": "checkout-api's own work is healthy: database time and pool wait stayed flat, and the other routes were normal.",
+    "rests_on": [
+     "e6",
+     "e7",
+     "e13"
+    ]
+   },
+   {
+    "claim": "The timeout is the configured 2000 ms, so checkout-api's timeout setting was not lowered and is not the cause.",
+    "rests_on": [
+     "e11",
+     "e12"
+    ]
+   },
+   {
+    "claim": "No change in checkout-api explains the onset, since no deploy or config change falls between the 01:55 rollback and 02:18:20.",
+    "rests_on": [
+     "e15",
+     "e16"
+    ]
+   },
+   {
+    "claim": "The request surge at onset is a possible contributor on the payments side, but it does not show checkout-api's own capacity as the bottleneck, because db time and pool wait stayed flat.",
+    "rests_on": [
+     "e9",
+     "e7",
+     "e6"
+    ]
+   }
+  ],
+  "not_checked": [
+   "payments-api's own metrics, logs, and deploy history, which would confirm the slowdown on its side.",
+   "Whether the request surge at 02:18:20 came from upstream clients or retries and caused the payments slowdown.",
+   "Whether the surge continues, and whether payments-api recovers on its own.",
+   "Request logs from before 02:18:53 were not pulled for the failing requests beyond the one 504 line shown."
+  ]
+ },
+ "pr": {
+  "state": "none",
+  "blockers": [
+   "fault_elsewhere",
+   "no_patch"
+  ],
+  "number": null,
+  "url": null,
+  "title": null,
+  "branch": null,
+  "base": null,
+  "check": null,
+  "file": null,
+  "release": null,
+  "diff": null,
+  "additions": 0,
+  "deletions": 0,
+  "rationale": null,
+  "as_of": null
+ }
+}

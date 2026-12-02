@@ -1,27 +1,60 @@
 import { useState } from "react";
 import type { BreakAnswer, BreakReason, Demo, Mode } from "../api/contract";
-import { clock, hhmm, ms } from "../lib/format";
+import { clock, hhmm } from "../lib/format";
 import { MODES, refusal } from "../lib/labels";
+import { current } from "../lib/viewer";
 import { Card, CardHead } from "./ui";
 
+export interface Viewer {
+  /** This visitor's last POST /api/break answer, kept in the browser. */
+  answer: BreakAnswer | null;
+  /** When it came (ms); 0 for one read back from storage. */
+  answeredAt: number;
+  /** The last POST got no answer at all. */
+  network: boolean;
+  sending: boolean;
+}
+
 interface Props {
-  demo: Demo;
-  viewer: BreakAnswer | null;
+  /** Null until the first live document arrives. */
+  demo: Demo | null;
+  unreachable: boolean;
+  viewer: Viewer;
+  now: number;
   onBreak: (mode: Mode) => void;
 }
 
+type Block = { reason: BreakReason; retry: string | null };
+
+/**
+ * A refusal with no retry time (a manual pause) holds the button this long:
+ * the live document that shows its cause can be the edge's cached one, up to
+ * 15 s old.
+ */
+export const HOLD_MS = 20_000;
+
+/** This visitor's answer while it still binds: until its retry time, or HOLD_MS for a refusal without one. */
+export function binding(viewer: Pick<Viewer, "answer" | "answeredAt">, now: number): BreakAnswer | null {
+  const a = viewer.answer;
+  if (current(a, now)) return a;
+  return a && !a.ok && a.reason !== "unavailable" && a.retry_at === null && now - viewer.answeredAt < HOLD_MS ? a : null;
+}
+
 /** Why the button is off, if it is: the global state first, then this visitor's own last answer. */
-function blockedBy(demo: Demo, viewer: BreakAnswer | null): { reason: BreakReason; retry: string | null } | null {
-  if (demo.blocked === "paused") return { reason: "paused", retry: null };
-  if (demo.blocked === "busy") return { reason: viewer?.ok ? "started" : "busy", retry: demo.retry_at };
+export function blockedBy(demo: Demo, viewer: Pick<Viewer, "answer" | "answeredAt">, now: number): Block | null {
+  const mine = binding(viewer, now);
+  if (demo.blocked === "paused") return { reason: "paused", retry: demo.retry_at };
+  if (demo.blocked === "busy") return { reason: mine?.ok ? "started" : "busy", retry: demo.retry_at };
   if (demo.blocked) return { reason: demo.blocked, retry: demo.retry_at };
-  if (viewer && !viewer.ok && viewer.reason !== "unavailable" && viewer.retry_at && ms(viewer.retry_at) > Date.now()) {
-    return { reason: viewer.reason, retry: viewer.retry_at };
+  if (mine && mine.reason !== "unavailable") {
+    // A started break's retry_at is this visitor's cooldown's end.
+    return { reason: mine.ok ? "cooldown" : mine.reason, retry: mine.retry_at };
   }
   return null;
 }
 
-function stateLine(demo: Demo, block: ReturnType<typeof blockedBy>, viewer: BreakAnswer | null): string {
+function stateLine(demo: Demo, block: Block | null, viewer: Viewer): string {
+  if (viewer.sending) return "Starting the break...";
   if (block?.reason === "started") {
     if (demo.phase === "settling") {
       return `Your break's run is over. Its incident closes after 10 quiet minutes; the next break can start about ${block.retry ? hhmm(block.retry) : "then"} UTC.`;
@@ -33,24 +66,31 @@ function stateLine(demo: Demo, block: ReturnType<typeof blockedBy>, viewer: Brea
   }
   if (block?.reason === "busy") return "Someone's break is running now. Watch it below.";
   if (block) return refusal(block.reason, block.retry ? hhmm(block.retry) : null);
-  if (viewer?.reason === "unavailable") return refusal("unavailable", null);
+  if (viewer.network) return "No answer came back. If the break started, it shows below within a few seconds.";
+  if (viewer.answer?.reason === "unavailable") return refusal("unavailable", null);
   return "Starts a real fault on the live service. The agent gets the alarm about 30 seconds later.";
 }
 
-export function BreakPanel({ demo, viewer, onBreak }: Props) {
+export function BreakPanel({ demo, unreachable, viewer, now, onBreak }: Props) {
   const [mode, setMode] = useState<Mode>("bad_deploy");
-  const block = blockedBy(demo, viewer);
-  const disabled = block !== null;
-  const line = stateLine(demo, block, viewer);
+  const block = demo ? blockedBy(demo, viewer, now) : null;
+  const disabled = demo === null || block !== null || viewer.sending;
+  const line = demo
+    ? stateLine(demo, block, viewer)
+    : unreachable
+      ? "Can't reach the demo's API right now. Trying again every 20 seconds."
+      : "Reading the demo's state...";
+  const failedLast = !block && (viewer.network || viewer.answer?.reason === "unavailable");
   const tone =
-    viewer?.reason === "unavailable" && !block ? "text-alarm" : block && block.reason !== "started" ? "text-warn" : "text-ink-2";
+    (failedLast && !viewer.sending) || (demo === null && unreachable)
+      ? "text-alarm"
+      : block && block.reason !== "started" && !viewer.sending
+        ? "text-warn"
+        : "text-ink-2";
 
   return (
     <Card>
-      <CardHead
-        title="Break the service"
-        aside={<span>checkout-api, a demo service with fake orders</span>}
-      />
+      <CardHead title="Break the service" aside={<span>checkout-api, a demo service with fake orders</span>} />
       <fieldset disabled={disabled} className="px-4 pt-3 pb-1">
         <legend className="sr-only">Choose a fault to inject</legend>
         <div className="grid gap-2 sm:grid-cols-3">
@@ -96,7 +136,7 @@ export function BreakPanel({ demo, viewer, onBreak }: Props) {
           <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.6">
             <path d="M9.5 1.5 4 9h4l-1.5 5.5L12 7H8l1.5-5.5Z" strokeLinejoin="round" />
           </svg>
-          Break checkout-api
+          {viewer.sending ? "Starting..." : "Break checkout-api"}
         </button>
         <p role="status" aria-live="polite" className={`text-[14px] leading-snug ${tone}`}>
           {line}
@@ -104,8 +144,8 @@ export function BreakPanel({ demo, viewer, onBreak }: Props) {
       </div>
       <div className="space-y-1 border-t border-line px-4 py-3 text-[12.5px] leading-snug text-muted">
         <p>
-          Limits: one break at a time; per visitor, 1 every 20 minutes and 3 a day; {demo.today.limit} a day in all (
-          {demo.today.used} used today).
+          Limits: one break at a time; per visitor, 1 every 20 minutes and 3 a day;{" "}
+          {demo ? `${demo.today.limit} a day in all (${demo.today.used} used today).` : "20 a day in all."}
         </p>
         <p>
           Privacy: to apply the per-visitor limits, the demo keeps a salted hash of your IP address for 2 days, never

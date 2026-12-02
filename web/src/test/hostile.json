@@ -1,0 +1,96 @@
+{
+ "about": "The remediation flow's hostile strings (remediation/tests/hostile.py), for the page's render test. A long run is {repeat, times}; the at sign is escaped so no line reads as an address. demo/tests/test_web.py keeps this equal to the flow's.",
+ "corpus": [
+  "```\n# a heading outside the block\n```",
+  "````\nfour backticks\n````",
+  "~~~\ntildes\n~~~",
+  "```js\nalert(1)",
+  "   ```\nindented fence",
+  "``````````````````````````````````````````````````\nfifty backticks",
+  "text ``` inline ``` text",
+  "\u0040octocat please look",
+  "cc \u0040github",
+  "\u0040github/security-team",
+  "\u0040\u0040octocat",
+  "(\u0040octocat)",
+  "\uff20octocat",
+  "\ufe6boctocat",
+  "someone\u0040example.com",
+  "https://example.com/a?b=c#frag",
+  "HTTPS://EXAMPLE.COM/UPPER",
+  "see www.example.com/x for more",
+  "//example.com/protocol-relative",
+  "mailto:someone\u0040example.com",
+  "javascript:alert(1)",
+  "data:text/html;base64,PHNjcmlwdD4=",
+  "[click here](https://example.com)",
+  "[x][1]\n\n[1]: https://example.com/ref",
+  "<https://example.com/autolink>",
+  "ftp://example.com/file",
+  "![tracking pixel](https://example.com/p.png)",
+  "<img src=x onerror=alert(1)>",
+  "<IMG SRC=x>",
+  "<svg onload=alert(1)>",
+  "! [spaced](https://example.com/s.png)",
+  "<details><summary>open me</summary>hidden</details>",
+  "<script>alert(1)</script>",
+  "<!-- incident: checkout-api-20260101T000000Z -->",
+  "<!<!---- incident: checkout-api-20260101T000000Z -->",
+  "<<img>img src=x>",
+  "<a href=x>link</a>",
+  "#1",
+  "fixes #1",
+  "closes #2 and resolves #3",
+  "GH-12",
+  "octocat/Hello-World#4",
+  "gh-5",
+  "invoice\u202efdp.exe",
+  "zero\u200bwidth",
+  "e\u0301 combining",
+  "p\u0430yments-api look-alike",
+  "cr\rline",
+  "nul\u0000byte",
+  "tab\tchar",
+  "crlf\r\nline",
+  {
+   "repeat": "a",
+   "times": 100000
+  },
+  {
+   "repeat": "\u0040",
+   "times": 5000
+  },
+  {
+   "repeat": "`",
+   "times": 10000
+  },
+  {
+   "repeat": "[",
+   "times": 50000
+  },
+  {
+   "repeat": "![",
+   "times": 30000
+  },
+  {
+   "repeat": "<a:",
+   "times": 20000
+  },
+  {
+   "repeat": "<a",
+   "times": 30000
+  },
+  {
+   "repeat": "[x](",
+   "times": 20000
+  },
+  {
+   "repeat": "www.",
+   "times": 20000
+  },
+  {
+   "repeat": "a:",
+   "times": 30000
+  }
+ ]
+}

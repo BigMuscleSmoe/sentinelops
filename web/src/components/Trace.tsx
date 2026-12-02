@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { IncidentDetail, TraceEvent } from "../api/contract";
 import { clock, int, usd } from "../lib/format";
 import { TOOLS } from "../lib/labels";
-import { Badge, Disclosure, Prose } from "./ui";
+import { Badge, ClampedProse, Disclosure, Prose } from "./ui";
 
 type Of<K extends TraceEvent["kind"]> = Extract<TraceEvent, { kind: K }>;
 
@@ -112,15 +112,17 @@ export function Trace({ incident, live }: { incident: IncidentDetail; live: bool
       case "thinking":
         return (
           <Row key={e.seq} at={e.at} fresh={fresh(e)} tag={<Tag>Thinking, summarized</Tag>}>
-            <p className="border-l-2 border-line-strong pl-3 text-[14px] leading-relaxed whitespace-pre-line text-ink-2">
-              <Prose text={e.text} />
-            </p>
+            <ClampedProse
+              text={e.text}
+              className="border-l-2 border-line-strong pl-3 text-[14px] leading-relaxed whitespace-pre-line text-ink-2"
+            />
           </Row>
         );
       case "said":
+        // Its line breaks kept, as written: the model's lists are a line each.
         return (
           <Row key={e.seq} at={e.at} fresh={fresh(e)} tag={<Tag>Agent</Tag>}>
-            <p className="text-[15px] leading-relaxed">
+            <p className="text-[15px] leading-relaxed whitespace-pre-line">
               <Prose text={e.text} />
             </p>
           </Row>

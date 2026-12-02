@@ -4,6 +4,9 @@ import { modeTitle, WHERE } from "../lib/labels";
 
 type StepState = "done" | "active" | "pending" | "stopped";
 
+/** Keeps a number with its unit when a narrow column wraps (written as an escape: source files stay ASCII). */
+const NBSP = " ";
+
 interface Step {
   label: string;
   value: string;
@@ -29,7 +32,7 @@ function steps(incident: IncidentDetail | null, demo: Demo): Step[] {
     status === "investigating"
       ? { label: "Investigation", value: `${tools} tool call${tools === 1 ? "" : "s"} so far`, at: null, state: "active" }
       : status === "answered" && incident?.run
-        ? { label: "Investigation", value: `${incident.run.tool_calls} tool calls, ${Math.round(incident.run.seconds)} s`, at: answeredAt, state: "done" }
+        ? { label: "Investigation", value: `${incident.run.tool_calls} tool calls, ${Math.round(incident.run.seconds)}${NBSP}s`, at: answeredAt, state: "done" }
         : status
           ? { label: "Investigation", value: status === "halted" ? "Halted at a limit" : "Didn't run", at: answeredAt, state: "stopped" }
           : { label: "Investigation", value: "Starts on the alarm", at: null, state: "pending" };

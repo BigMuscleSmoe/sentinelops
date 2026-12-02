@@ -17,7 +17,8 @@ export function Timeline({
   selected,
   onSelect,
 }: {
-  incidents: IncidentSummary[];
+  /** Null until the first list arrives. */
+  incidents: IncidentSummary[] | null;
   selected: string | null;
   onSelect: (id: string) => void;
 }) {
@@ -30,8 +31,10 @@ export function Timeline({
           </h2>
           <span className="text-[13px] text-muted">newest first</span>
         </div>
+        {incidents === null && <p className="px-4 py-3 text-[14px] text-muted">Loading the incidents...</p>}
+        {incidents?.length === 0 && <p className="px-4 py-3 text-[14px] text-muted">No incidents in the last 9 days.</p>}
         <ol>
-          {incidents.map((i) => {
+          {(incidents ?? []).map((i) => {
             const b = rowBadge(i);
             const current = i.id === selected;
             return (
