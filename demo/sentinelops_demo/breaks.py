@@ -26,8 +26,13 @@ counted (it fails closed).
 
 The visitor (decision 14): an HMAC-SHA256 of the viewer's address (an IPv6
 address by its /64) under a random salt made for each UTC day and kept 2 days by
-TTL. The address is CloudFront-Viewer-Address, which CloudFront sets. No
-address, HMAC, or salt is ever logged or answered; only the HMAC is stored. A
+TTL. The address is x-sentinelops-viewer, which the site's viewer-request
+CloudFront Function sets to event.viewer.ip on every request, replacing any
+value the client sent (web/edge/viewer-request.js). Never CloudFront-Viewer-
+Address, whose handling of a client-sent value CloudFront's docs don't state,
+nor X-Forwarded-For or any other header a client can fill (the user's call,
+2026-12-01). No address, HMAC, or salt is ever logged or answered; only the
+HMAC is stored. A
 new day's salt starts a new key, so a visitor's cooldown doesn't cross midnight:
 one-at-a-time still spaces breaks by the fault's 390 s and 10 quiet minutes.
 """
@@ -50,8 +55,8 @@ from .contract import BreakAnswer, BreakReason, Injected, Mode
 from .documents import FAULT, read_global
 from .store import Store, Tables, plain
 
-VIEWER_HEADER = "cloudfront-viewer-address"
-MAX_ADDRESS_CHARS = 64  # "<IPv6>:<port>" fits in 47
+VIEWER_HEADER = "x-sentinelops-viewer"
+MAX_ADDRESS_CHARS = 45  # the longest IPv6 text, IPv4 in its last 32 bits
 SALT_BYTES = 32
 VISITOR_KEEP = timedelta(days=2)  # a day's salt and its visitors' items: that day and the next
 BREAK_KEEP = timedelta(days=30)  # a break's record: past the 9 days of incidents it can join
@@ -79,16 +84,15 @@ def answer(reason: BreakReason, retry_at: datetime | None = None) -> BreakAnswer
 
 
 def viewer_address(value: Any) -> bytes | None:
-    """CloudFront-Viewer-Address ("<ip>:<port>") as the bytes a visitor is counted by: IPv4, or an IPv6 /64."""
+    """x-sentinelops-viewer, a bare address as the edge writes it, as the bytes a visitor is counted by: IPv4, or an IPv6 /64.
+
+    Any other form (a port, brackets, a list, spaces) counts as none: not what
+    the edge writes, so not trusted.
+    """
     if not isinstance(value, str) or not 0 < len(value) <= MAX_ADDRESS_CHARS or not value.isascii():
         return None
-    host, colon, port = value.rpartition(":")
-    if not colon or not port.isdigit():
-        return None
-    if host.startswith("[") and host.endswith("]"):
-        host = host[1:-1]
     try:
-        address = ipaddress.ip_address(host)
+        address = ipaddress.ip_address(value)
     except ValueError:
         return None  # its message repeats the input: dropped here, never raised or logged
     if isinstance(address, ipaddress.IPv6Address):

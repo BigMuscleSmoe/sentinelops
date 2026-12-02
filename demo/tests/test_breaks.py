@@ -22,8 +22,8 @@ from sentinelops_demo.store import Store
 from sentinelops_demo.texts import Cleaner
 
 NOW = datetime(2026, 12, 1, 12, 0, 0, tzinfo=UTC)
-ALICE = "203.0.113.7:51234"  # documentation addresses (RFC 5737, RFC 3849)
-BOB = "198.51.100.20:443"
+ALICE = "203.0.113.7"  # documentation addresses (RFC 5737, RFC 3849), as the edge writes them
+BOB = "198.51.100.20"
 SALT = bytes(range(32))
 DAY, MONTH = "day#2026-12-01", "month#2026-12"
 
@@ -366,15 +366,30 @@ def test_a_missing_or_unreadable_viewer_address_starts_nothing() -> None:
 def test_the_viewer_address_counts_ipv4_whole_and_ipv6_by_its_64() -> None:
     v4 = viewer_address(ALICE)
     assert v4 == b"4" + bytes([203, 0, 113, 7])
-    assert viewer_address("[::ffff:203.0.113.7]:443") == v4  # IPv4 carried in IPv6
-    same = {viewer_address("[2001:db8:1:2::1]:443"), viewer_address("2001:db8:1:2:aaaa:bbbb:cccc:dddd:51234")}
+    assert viewer_address("::ffff:203.0.113.7") == v4  # IPv4 carried in IPv6
+    same = {viewer_address("2001:db8:1:2::1"), viewer_address("2001:db8:1:2:aaaa:bbbb:cccc:dddd")}
     assert len(same) == 1 and same != {None}
-    assert viewer_address("2001:db8:1:3::1:443") not in same
+    assert viewer_address("2001:db8:1:3::1") not in same
+    assert viewer_address("ffff:ffff:ffff:ffff:ffff:ffff:255.255.255.255") is not None  # the longest form
 
 
 @pytest.mark.parametrize(
     "value",
-    [None, 7, "", "203.0.113.7", "203.0.113.7:", "203.0.113.7:8o", "203.0.113.7:" + chr(0x663), "host:443", "x" * 65, "203.0.113.7.5:80"],
+    [
+        None,
+        7,
+        "",
+        "203.0.113.7:443",  # CloudFront-Viewer-Address's form: not what the edge writes
+        "[2001:db8::1]:443",
+        "[2001:db8::1]",
+        "203.0.113.7, 192.0.2.1",  # a forwarded list
+        " 203.0.113.7",
+        "203.0.113.7 ",
+        "203.0.113.7.5",
+        "203.0.113." + chr(0x663),
+        "host",
+        "x" * 46,
+    ],
 )
 def test_an_address_in_any_other_form_counts_as_none(value: Any) -> None:
     assert viewer_address(value) is None

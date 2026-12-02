@@ -223,15 +223,18 @@ def test_the_function_makes_its_clients_once_and_invokes_the_controller_once_a_c
         breaker._controller({"action": "clear"})
 
 
-# --- whose address: CloudFront-Viewer-Address only ------------------------------------------------------
+# --- whose address: x-sentinelops-viewer only, which the edge sets ---------------------------------------
 
-# Every header a client can set to claim an address. CloudFront appends the viewer's
-# own to a client's X-Forwarded-For (its docs), so the first entry is the client's choice.
+# Every other header a client can set to claim an address. CloudFront appends the
+# viewer's own to a client's X-Forwarded-For (its docs), so the first entry is the
+# client's choice; what it does with a client's CloudFront-Viewer-Address its docs
+# don't say. The edge replaces any x-sentinelops-viewer a client sends (web/edge/).
 SPOOFS = ("x-forwarded-for", "forwarded", "x-real-ip", "true-client-ip", "x-client-ip", "cf-connecting-ip", "x-cluster-client-ip")
 
 
 def spoofed(address: str) -> dict[str, str]:
-    return {name: (f"for={address}" if name == "forwarded" else f"{address}, 192.0.2.1") for name in SPOOFS}
+    forged = {name: (f"for={address}" if name == "forwarded" else f"{address}, 192.0.2.1") for name in SPOOFS}
+    return {**forged, "cloudfront-viewer-address": f"{address}:443"}
 
 
 def visitor_keys(w: World) -> set[str]:
@@ -246,7 +249,7 @@ def key_of(viewer: str) -> str:
 
 def test_a_spoofed_forwarded_address_never_changes_who_the_visitor_is() -> None:
     w = World()
-    alice_ip, bob_ip = ALICE.rsplit(":", 1)[0], BOB.rsplit(":", 1)[0]
+    alice_ip, bob_ip = ALICE, BOB
 
     # Alice, claiming to be Bob: counted as Alice.
     first = serve(post(headers=spoofed(bob_ip)), lambda: w.breaker)
@@ -303,7 +306,7 @@ def test_the_break_function_reads_two_headers_and_the_read_function_none() -> No
     w = World()
     sent = Watched({"content-type": "application/json", VIEWER_HEADER: ALICE, **spoofed("198.51.100.20"), "user-agent": "x"})
     serve({**post(), "headers": sent}, lambda: w.breaker)
-    assert sorted(set(sent.read)) == ["cloudfront-viewer-address", "content-type"]
+    assert sorted(set(sent.read)) == ["content-type", "x-sentinelops-viewer"]
 
     now = datetime(2026, 12, 1, 3, 0, tzinfo=UTC)
     docs = Documents(Store(FakeDynamoDB(recorded()), TABLES), Reader(FakeCloudWatch({})), Cleaner("000011112222"), lambda: now)
