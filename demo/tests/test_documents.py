@@ -15,7 +15,7 @@ from sentinelops_demo.metrics import Reader
 from sentinelops_demo.store import Store, plain_item
 from sentinelops_demo.texts import Cleaner
 
-MOCK = json.loads((Path(__file__).resolve().parents[2] / "web" / "src" / "mock" / "run-20261126.json").read_text(encoding="utf-8"))
+MOCK = json.loads((Path(__file__).resolve().parent / "fixtures" / "mockup-20261126.json").read_text(encoding="utf-8"))  # the approved mockup's data (Phase 5, evening 1)
 BREAK_1130 = "checkout-api-20261201T014954Z"  # 2026-11-30 local; its alarm fired at 01:49:54Z
 NO_TRACE = "checkout-api-20261114T222905Z"
 ACCOUNT = "000011112222"
