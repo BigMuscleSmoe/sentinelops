@@ -296,3 +296,87 @@ resource "aws_iam_role_policy" "github_deploy_iam" {
 # sts:GetWebIdentityToken, and Anthropic accepts only the principals its
 # federation rules name. Destroying it turns the setting off.
 resource "aws_iam_outbound_web_identity_federation" "this" {}
+
+# The domain registered for the demo site (Phase 6; BUILD_PLAN.md, "Phase 6
+# plan"), only while apex_domain is set. The site lives at its sentinelops
+# subdomain (infra/domain.tf); the apex is left free for another site. Here,
+# applied locally, so the registrant's contacts stay in this machine's
+# gitignored tfvars and never reach CI.
+#
+# Registering (RegisterDomain) charges the year to the account's card at once:
+# promotional credits never cover domain registration or renewal, and nothing
+# is refunded. Route 53 also creates the domain's public hosted zone and points
+# the registration at its name servers. This resource owns that zone: infra/
+# reads it, writes the site's records into it (only under sentinelops.), and
+# attaches it to the site's Free plan. Destroying this resource deletes the
+# domain (DeleteDomain) and the zone, so it can't be destroyed while
+# prevent_destroy holds.
+#
+# Privacy protection on for every contact; it renews by itself each year, and
+# the transfer lock (the provider's default) stays on.
+resource "aws_route53domains_domain" "apex" {
+  count = var.apex_domain == "" ? 0 : 1
+
+  domain_name        = var.apex_domain
+  duration_in_years  = 1
+  auto_renew         = true
+  admin_privacy      = true
+  registrant_privacy = true
+  tech_privacy       = true
+  billing_privacy    = true
+
+  dynamic "registrant_contact" {
+    for_each = [var.domain_contact]
+    content {
+      contact_type   = "PERSON"
+      first_name     = registrant_contact.value.first_name
+      last_name      = registrant_contact.value.last_name
+      email          = registrant_contact.value.email
+      phone_number   = registrant_contact.value.phone_number
+      address_line_1 = registrant_contact.value.address_line_1
+      address_line_2 = registrant_contact.value.address_line_2
+      city           = registrant_contact.value.city
+      state          = registrant_contact.value.state
+      country_code   = registrant_contact.value.country_code
+      zip_code       = registrant_contact.value.zip_code
+    }
+  }
+
+  dynamic "admin_contact" {
+    for_each = [var.domain_contact]
+    content {
+      contact_type   = "PERSON"
+      first_name     = admin_contact.value.first_name
+      last_name      = admin_contact.value.last_name
+      email          = admin_contact.value.email
+      phone_number   = admin_contact.value.phone_number
+      address_line_1 = admin_contact.value.address_line_1
+      address_line_2 = admin_contact.value.address_line_2
+      city           = admin_contact.value.city
+      state          = admin_contact.value.state
+      country_code   = admin_contact.value.country_code
+      zip_code       = admin_contact.value.zip_code
+    }
+  }
+
+  dynamic "tech_contact" {
+    for_each = [var.domain_contact]
+    content {
+      contact_type   = "PERSON"
+      first_name     = tech_contact.value.first_name
+      last_name      = tech_contact.value.last_name
+      email          = tech_contact.value.email
+      phone_number   = tech_contact.value.phone_number
+      address_line_1 = tech_contact.value.address_line_1
+      address_line_2 = tech_contact.value.address_line_2
+      city           = tech_contact.value.city
+      state          = tech_contact.value.state
+      country_code   = tech_contact.value.country_code
+      zip_code       = tech_contact.value.zip_code
+    }
+  }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}

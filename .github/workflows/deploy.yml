@@ -172,11 +172,14 @@ jobs:
       # Federation's IDs for the runtime and the GitHub App's for the
       # remediation flow, each one line of JSON: masked here, and sensitive in
       # Terraform, so no plan prints them. Required: either unset, the apply
-      # fails before it changes anything.
+      # fails before it changes anything. The registered domain (Phase 6; the
+      # site at its sentinelops subdomain) is a repo variable, empty until
+      # it's registered (infra/bootstrap).
       - run: terraform apply -input=false -auto-approve
         env:
           TF_VAR_anthropic_federation: ${{ secrets.ANTHROPIC_FEDERATION }}
           TF_VAR_remediation_app: ${{ secrets.REMEDIATION_APP }}
+          TF_VAR_apex_domain: ${{ vars.APEX_DOMAIN }}
 
       # Signed with the deploy role's session: every route requires SigV4. A new
       # route or permission can take a few seconds to start answering. The
@@ -257,14 +260,20 @@ jobs:
       # nothing; the edge's own 400 without that header, 404 for a path it
       # doesn't serve, and 405 for a method; and on CloudFront's own runtime
       # (TestFunction), a client's x-sentinelops-viewer replaced by the
-      # viewer's address. A new distribution's name can take minutes to
-      # resolve. The URL is masked; prints statuses only.
+      # viewer's address; and once the site has a domain, a page asked for by
+      # the distribution's own name sent there (301). A new distribution's
+      # name can take minutes to resolve. The URLs are masked; prints
+      # statuses only.
       - name: Smoke test the site
         run: |
           site="$(terraform output -raw site_url)"
+          default="$(terraform output -raw site_default_url)"
           host=${site#https://}
+          default_host=${default#https://}
           echo "::add-mask::${site}"
           echo "::add-mask::${host%/}"
+          echo "::add-mask::${default}"
+          echo "::add-mask::${default_host%/}"
           call() {  # method, path, curl's other arguments: the status; body.out, head.out
             local method=$1 path=$2
             shift 2
@@ -315,6 +324,13 @@ jobs:
           [ "$status" = 405 ]
           jq -e '. == {"error": "method"}' body.out > /dev/null
           grep -qi '^allow: GET, HEAD' head.out
+          if [ "$default" != "$site" ]; then
+            status=$(curl -sS -o /dev/null -D head.out -w '%{http_code}' "$default" || echo 000)
+            echo "GET / by the distribution's own name: HTTP $status"
+            [ "$status" = 301 ]
+            location=$(tr -d '\r' < head.out | sed -n 's/^location: //Ip')
+            [ "$location" = "$site" ]
+          fi
 
           cat > event.json <<'EOF'
           {"version": "1.0", "context": {"eventType": "viewer-request"}, "viewer": {"ip": "198.51.100.7"},

@@ -65,3 +65,14 @@ variable "remediation_app" {
     error_message = "remediation_app takes the App's client ID (Iv...) and its installation's numeric ID."
   }
 }
+
+variable "apex_domain" {
+  description = "The domain registered in infra/bootstrap (Phase 6), from the APEX_DOMAIN repo variable. The site lives at its sentinelops subdomain (domain.tf); the apex itself is left free. Empty: the site keeps its *.cloudfront.net name and nothing in domain.tf exists."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.apex_domain == "" || can(regex("^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}$", var.apex_domain))
+    error_message = "apex_domain is a lowercase domain name, or empty."
+  }
+}

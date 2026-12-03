@@ -75,6 +75,13 @@ output "site_distribution_id" {
 }
 
 output "site_url" {
+  value     = local.site_domain_on ? "https://${local.site_domain}/" : "https://${aws_cloudfront_distribution.site.domain_name}/"
+  sensitive = true
+}
+
+# The distribution's own name, which sends a page to site_url once the site
+# has a domain (the deploy's smoke test checks it).
+output "site_default_url" {
   value     = "https://${aws_cloudfront_distribution.site.domain_name}/"
   sensitive = true
 }

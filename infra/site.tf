@@ -1,6 +1,7 @@
 # The demo's page and its API behind one CloudFront distribution (BUILD_PLAN.md,
 # Phase 5 plan, "Hosting" and "The shape"; "Phase 5, evening 5"), on the
-# default *.cloudfront.net name until Phase 6:
+# site's own domain, the sentinelops subdomain of var.apex_domain, once that's
+# set (domain.tf), else on the default *.cloudfront.net name:
 #
 #   /              the page: a private bucket, read through OAC
 #   /api/break     the break function's URL, through OAC, never cached
@@ -187,7 +188,14 @@ resource "aws_cloudfront_function" "viewer_request" {
   comment = "The edge rules: 404 and 405, no query or cookies, x-sentinelops-viewer from the viewer's IP"
   runtime = "cloudfront-js-2.0"
   publish = true
-  code    = file("${local.edge_functions_path}/viewer-request.js")
+  # The site's domain written into the file's SITE_DOMAIN line (empty, the
+  # file as tested, unchanged): a page asked for by any other name is sent
+  # there. apex_domain's validation keeps it a plain domain name.
+  code = replace(
+    file("${local.edge_functions_path}/viewer-request.js"),
+    "var SITE_DOMAIN = '';",
+    "var SITE_DOMAIN = '${local.site_domain}';",
+  )
 }
 
 resource "aws_cloudfront_function" "viewer_response" {
@@ -279,6 +287,7 @@ resource "aws_cloudfront_distribution" "site" {
   http_version        = "http2and3"
   is_ipv6_enabled     = true
   web_acl_id          = aws_wafv2_web_acl.site.arn
+  aliases             = local.site_domain_on ? [local.site_domain] : []
 
   origin {
     origin_id                = "bucket"
@@ -384,14 +393,24 @@ resource "aws_cloudfront_distribution" "site" {
     }
   }
 
+  # The domain's certificate once validated (domain.tf), SNI only (a
+  # dedicated IP is $600 a month), TLS 1.2 or later; without a domain,
+  # CloudFront's own *.cloudfront.net certificate.
   viewer_certificate {
-    cloudfront_default_certificate = true
+    cloudfront_default_certificate = !local.site_domain_on
+    acm_certificate_arn            = one(aws_acm_certificate_validation.site[*].certificate_arn)
+    ssl_support_method             = local.site_domain_on ? "sni-only" : null
+    minimum_protocol_version       = local.site_domain_on ? "TLSv1.2_2021" : null
   }
 }
 
 # --- the plan ----------------------------------------------------------------------
 #
-# CloudFront's flat-rate Free plan: exactly one distribution and one web ACL.
+# CloudFront's flat-rate Free plan: exactly one distribution and one web ACL,
+# and the domain's hosted zone once there is one (domain.tf), so the plan
+# covers the zone, its records, and its queries. A change to resource_arns
+# is an in-place associate or disassociate (the provider's source), never a
+# new subscription.
 # Never a paid tier: FREE is pinned by demo/tests/test_site.py, and a paid
 # tier would need approval anyway. An account that isn't eligible fails here
 # with a ValidationException, after the distribution and web ACL exist.
@@ -399,8 +418,8 @@ resource "aws_cloudfront_distribution" "site" {
 resource "aws_pricingplanmanager_subscription" "site" {
   plan_family = "CloudFront"
   plan_tier   = "FREE"
-  resource_arns = [
-    aws_cloudfront_distribution.site.arn,
-    aws_wafv2_web_acl.site.arn,
-  ]
+  resource_arns = concat(
+    [aws_cloudfront_distribution.site.arn, aws_wafv2_web_acl.site.arn],
+    data.aws_route53_zone.site[*].arn,
+  )
 }

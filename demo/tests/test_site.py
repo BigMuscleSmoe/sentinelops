@@ -11,6 +11,7 @@ from policies import INFRA, REPO, block
 from sentinelops_demo import break_handler, handler
 
 SITE = (INFRA / "site.tf").read_text(encoding="utf-8")
+DOMAIN = (INFRA / "domain.tf").read_text(encoding="utf-8")
 CODE = "\n".join(line for line in SITE.splitlines() if not line.lstrip().startswith("#"))  # the comments left out
 DISTRIBUTION = block('resource "aws_cloudfront_distribution" "site"', SITE)
 EVERY_METHOD = '["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]'
@@ -21,14 +22,14 @@ def nested(text: str, header: str, indent: str = "  ") -> list[str]:
     return re.findall(rf"^{indent}{re.escape(header)} \{{\n(.*?)\n{indent}\}}$", text, re.M | re.S)
 
 
-def test_the_plan_is_free_and_covers_exactly_the_distribution_and_its_web_acl() -> None:
+def test_the_plan_is_free_and_covers_exactly_the_distribution_its_web_acl_and_the_domains_zone() -> None:
     plan = block('resource "aws_pricingplanmanager_subscription" "site"', SITE)
     assert 'plan_family = "CloudFront"' in plan
     # Never a paid tier: Pro is $15 a month and up.
     assert re.findall(r'plan_tier\s+= "(\w+)"', plan) == ["FREE"]
     assert "approval_mode" not in plan and "usage_level" not in plan
-    arns = re.search(r"resource_arns = \[(.*?)\]", plan, re.S).group(1)  # type: ignore[union-attr]
-    assert [a.strip() for a in arns.split(",") if a.strip()] == ["aws_cloudfront_distribution.site.arn", "aws_wafv2_web_acl.site.arn"]
+    # The zone only once there's a domain (domain.tf: none, an empty list).
+    assert "  resource_arns = concat(\n    [aws_cloudfront_distribution.site.arn, aws_wafv2_web_acl.site.arn],\n    data.aws_route53_zone.site[*].arn,\n  )" in plan
     assert SITE.count('resource "aws_pricingplanmanager_subscription"') == 1
     assert "web_acl_id          = aws_wafv2_web_acl.site.arn" in DISTRIBUTION
 
@@ -129,15 +130,35 @@ def test_only_managed_policies_no_legacy_settings_no_logs() -> None:
     assert re.findall(r'name = "(Managed-[\w-]+)"', SITE) == ["Managed-CachingOptimized", "Managed-CachingDisabled", "Managed-AllViewerExceptHostHeader"]
     for refused in ("forwarded_values", "aws_cloudfront_cache_policy\" \"", "aws_cloudfront_response_headers_policy", "logging_config", "lambda_function_association", "realtime_log"):
         assert refused not in CODE.replace('data "aws_cloudfront_cache_policy" "', ""), refused
-    assert "cloudfront_default_certificate = true" in DISTRIBUTION
+    # CloudFront's own certificate, or the domain's (domain.tf) once validated,
+    # SNI only (a dedicated IP is $600 a month), TLS 1.2 or later.
+    assert nested(DISTRIBUTION, "viewer_certificate") == [
+        "    cloudfront_default_certificate = !local.site_domain_on\n"
+        "    acm_certificate_arn            = one(aws_acm_certificate_validation.site[*].certificate_arn)\n"
+        "    ssl_support_method             = local.site_domain_on ? \"sni-only\" : null\n"
+        "    minimum_protocol_version       = local.site_domain_on ? \"TLSv1.2_2021\" : null"
+    ]
+    assert "  aliases             = local.site_domain_on ? [local.site_domain] : []" in DISTRIBUTION
 
 
 def test_the_edge_functions_are_the_tested_files() -> None:
     for name in ("viewer_request", "viewer_response"):
         fn = block(f'resource "aws_cloudfront_function" "{name}"', SITE)
         assert 'runtime = "cloudfront-js-2.0"' in fn and "publish = true" in fn
-        assert f'code    = file("${{local.edge_functions_path}}/{name.replace("_", "-")}.js")' in fn
         assert (REPO / "web" / "edge" / f"{name.replace('_', '-')}.js").is_file()
+    assert 'code    = file("${local.edge_functions_path}/viewer-response.js")' in block('resource "aws_cloudfront_function" "viewer_response"', SITE)
+    # The request function's file, its one SITE_DOMAIN line (edge.test.mjs) given
+    # the site's domain; empty, the file as tested.
+    request = block('resource "aws_cloudfront_function" "viewer_request"', SITE)
+    assert (
+        "  code = replace(\n"
+        '    file("${local.edge_functions_path}/viewer-request.js"),\n'
+        "    \"var SITE_DOMAIN = '';\",\n"
+        "    \"var SITE_DOMAIN = '${local.site_domain}';\",\n"
+        "  )"
+    ) in request
+    edge = (REPO / "web" / "edge" / "viewer-request.js").read_text(encoding="utf-8")
+    assert edge.count("var SITE_DOMAIN = '';") == 1
     assert 'edge_functions_path = "${path.module}/../web/edge"' in SITE
 
 
@@ -156,3 +177,67 @@ def test_the_api_paths_the_edge_passes_are_the_ones_the_functions_serve() -> Non
     assert 'if path == "/api/live":' in read and 'if path == "/api/incidents":' in read
     assert handler.INCIDENT_PATH.fullmatch("/api/incidents/checkout-api-20261126T183624Z")
     assert break_handler.PATH == "/api/break"
+
+
+def test_the_domain_exists_only_when_named_and_its_zone_is_read_never_managed() -> None:
+    # Every resource and data source in domain.tf is off without a domain.
+    headers = re.findall(r'^(resource|data) "(\w+)" "(\w+)" \{$', DOMAIN, re.M)
+    assert sorted((kind, kind_name) for kind, kind_name, _ in headers) == [
+        ("data", "aws_route53_zone"),
+        ("resource", "aws_acm_certificate"),
+        ("resource", "aws_acm_certificate_validation"),
+        ("resource", "aws_route53_record"),
+        ("resource", "aws_route53_record"),
+    ]
+    for kind, kind_name, name in headers:
+        body = block(f'{kind} "{kind_name}" "{name}"', DOMAIN)
+        assert re.search(r"^  (count +=|for_each +=) local\.site_domain_on \?", body, re.M), name
+    assert "  site_domain_on = var.apex_domain != \"\"" in DOMAIN
+    # The apex is left free (the user's call, 2026-12-03): only the zone's
+    # lookup and the site's name use it, and nothing outside domain.tf does.
+    code = [line.strip() for line in DOMAIN.splitlines() if not line.lstrip().startswith("#")]
+    assert [line for line in code if "var.apex_domain" in line] == [
+        'site_domain_on = var.apex_domain != ""',
+        'site_domain = local.site_domain_on ? "sentinelops.${var.apex_domain}" : ""',
+        "name         = var.apex_domain",
+    ]
+    for path in (INFRA / "site.tf", INFRA / "outputs.tf"):
+        lines = path.read_text(encoding="utf-8").splitlines()
+        assert not [line for line in lines if "var.apex_domain" in line and not line.lstrip().startswith("#")], path.name
+    # The registration (infra/bootstrap) owns and deletes the zone: never one here,
+    # created or imported.
+    for owned in ('resource "aws_route53_zone"', "import {", "aws_route53domains"):
+        assert owned not in DOMAIN, owned
+    zone = block('data "aws_route53_zone" "site"', DOMAIN)
+    assert "private_zone = false" in zone
+    cert = block('resource "aws_acm_certificate" "site"', DOMAIN)
+    assert 'validation_method = "DNS"' in cert and "domain_name       = local.site_domain" in cert
+    records = block('resource "aws_route53_record" "site"', DOMAIN)
+    assert 'toset(["A", "AAAA"])' in records and "  name     = local.site_domain\n" in records
+    assert "aws_cloudfront_distribution.site.domain_name" in records and "aws_cloudfront_distribution.site.hosted_zone_id" in records
+
+
+def test_the_apex_domain_is_a_plain_domain_name_in_both_stacks() -> None:
+    # Written (as sentinelops.<it>) into the request function's code, so nothing
+    # but a domain name.
+    pattern = 'can(regex("^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\\\.)+[a-z]{2,}$", var.apex_domain))'
+    for path in (INFRA / "variables.tf", INFRA / "bootstrap" / "variables.tf"):
+        variable = block('variable "apex_domain"', path.read_text(encoding="utf-8"))
+        assert 'default     = ""' in variable, path
+        assert pattern in variable, path
+
+
+def test_the_registration_is_local_private_and_never_destroyed() -> None:
+    main = (INFRA / "bootstrap" / "main.tf").read_text(encoding="utf-8")
+    domain = block('resource "aws_route53domains_domain" "apex"', main)
+    assert '  count = var.apex_domain == "" ? 0 : 1' in domain
+    assert "  domain_name        = var.apex_domain\n" in domain
+    for line in ("auto_renew         = true", "admin_privacy      = true", "registrant_privacy = true", "tech_privacy       = true", "billing_privacy    = true"):
+        assert line in domain, line
+    assert "prevent_destroy = true" in domain
+    contact = block('variable "domain_contact"', (INFRA / "bootstrap" / "variables.tf").read_text(encoding="utf-8"))
+    assert "sensitive = true" in contact and "default   = null" in contact
+    # The registrant's contacts never reach CI: no stack CI applies registers anything.
+    for path in INFRA.glob("*.tf"):
+        assert "aws_route53domains" not in path.read_text(encoding="utf-8"), path.name
+

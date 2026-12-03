@@ -15,6 +15,11 @@
 // - POST /api/break must carry its body's SHA-256 (x-amz-content-sha256, hex),
 //   which OAC needs to sign it for the function URL; without one it's 400
 //   here. The break function checks the type, the size, and the body.
+// - Once the site has its own domain (SITE_DOMAIN), a page asked for by any
+//   other name (the distribution's *.cloudfront.net) is sent there, 301.
+//   Only the root's files: the API answers on either name, so a tab open
+//   across the change keeps working, and the target is a fixed name and a
+//   served path, never anything else from the request.
 //
 // ASCII only, and the forms the 2.0 runtime takes (var, function, RegExp).
 // Tested in edge.test.mjs, against the same events CloudFront sends.
@@ -31,6 +36,9 @@ var ASSET = /^\/assets\/[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+$/;
 // script the site's own headers refuse. It isn't synced either.
 var ROOT = { '/': 1, '/index.html': 1, '/favicon.svg': 1 };
 var SHA256 = /^[0-9a-f]{64}$/;
+// The site's own domain (sentinelops.<the registered domain>): infra/site.tf
+// writes it into this line once there is one. Empty, nothing is redirected.
+var SITE_DOMAIN = '';
 
 // The same as viewer-response.js's (a test keeps them equal); the CSP is
 // web/csp.ts's, plus frame-ancestors, which a meta tag can't carry.
@@ -44,7 +52,7 @@ var SECURITY = {
   'referrer-policy': 'no-referrer',
   'strict-transport-security': 'max-age=31536000',
 };
-var STATUS = { 400: 'Bad Request', 404: 'Not Found', 405: 'Method Not Allowed' };
+var STATUS = { 301: 'Moved Permanently', 400: 'Bad Request', 404: 'Not Found', 405: 'Method Not Allowed' };
 
 function methods(uri) {
   if (ROOT[uri] === 1 || ASSET.test(uri)) return GET;
@@ -53,14 +61,18 @@ function methods(uri) {
   return null;
 }
 
-function refuse(status, error, cache, allow) {
-  var headers = {
-    'content-type': { value: 'application/json' },
-    'cache-control': { value: cache },
-  };
+function secured(headers) {
   for (var name in SECURITY) {
     headers[name] = { value: SECURITY[name] };
   }
+  return headers;
+}
+
+function refuse(status, error, cache, allow) {
+  var headers = secured({
+    'content-type': { value: 'application/json' },
+    'cache-control': { value: cache },
+  });
   if (allow) {
     headers['allow'] = { value: allow.join(', ') };
   }
@@ -72,6 +84,19 @@ function refuse(status, error, cache, allow) {
   };
 }
 
+// A browser keeps a 301 as long as its cache-control says: an hour, so the
+// name could still change without stranding anyone for long.
+function moved(uri) {
+  return {
+    statusCode: 301,
+    statusDescription: STATUS[301],
+    headers: secured({
+      location: { value: 'https://' + SITE_DOMAIN + uri },
+      'cache-control': { value: 'max-age=3600' },
+    }),
+  };
+}
+
 function handler(event) {
   var request = event.request;
   var allowed = methods(request.uri);
@@ -80,6 +105,10 @@ function handler(event) {
   }
   if (allowed.indexOf(request.method) === -1) {
     return refuse(405, 'method', 'max-age=15', allowed);
+  }
+  var host = request.headers['host'];
+  if (SITE_DOMAIN !== '' && ROOT[request.uri] === 1 && host && host.value !== SITE_DOMAIN) {
+    return moved(request.uri);
   }
   if (allowed === POST) {
     var sha = request.headers['x-amz-content-sha256'];
