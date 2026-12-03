@@ -26,7 +26,7 @@ variable "apex_domain" {
 }
 
 variable "domain_contact" {
-  description = "The domain's registrant, used for all its contacts. Set only in terraform.tfvars (gitignored), never in the repo; sensitive, so no plan prints it. Privacy protection hides it from WHOIS. The email gets the registry's verification link: unverified within about 15 days, the domain is suspended."
+  description = "The domain's registrant, used for all its contacts. Set only in terraform.tfvars (gitignored), never in the repo. Sensitive, but the provider copies it into billing_contact unmarked, so a plan here prints that copy: show plans redacted (2026-12-03). Privacy protection hides it from WHOIS. The email gets the registry's verification link: unverified within about 15 days, the domain is suspended."
   type = object({
     first_name     = string
     last_name      = string
