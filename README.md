@@ -78,7 +78,7 @@ flowchart TD
 
 The slow downstream is the one I care about most. The right answer is "this isn't my service's problem," and an agent that confidently blames the service it was paged for gets it wrong.
 
-**Keeping the answer from the agent.** A fault's name never appears in a log line, a metric, or an alarm. Every break sends the same traffic burst, so the traffic's shape gives nothing away, and breaks also plant plausible but harmless changes, so the agent has to rule things out instead of blaming whatever changed. None of the agent's tools can read this repo. The repo tool planned for Phase 4 will see only the service's own code, never the simulator that stages the faults. The runbooks describe each kind of fault and how to check for it, never which one is running.
+**Keeping the answer from the agent.** A fault's name never appears in a log line, a metric, or an alarm. Every break sends the same traffic burst, so the traffic's shape gives nothing away, and breaks also plant plausible but harmless changes, so the agent has to rule things out instead of blaming whatever changed. The agent can't read this repo. Its code tool, `read_repo_file`, reads only checkout-api's own modules (`checkout/`), from a snapshot of each release built at deploy, never the simulator that stages the faults. The runbooks describe each kind of fault and how to check for it, never which one is running.
 
 ## The demo page
 
